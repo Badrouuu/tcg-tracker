@@ -28,7 +28,9 @@ async function getCoordinates(locationStr: string) {
 export async function GET(req: Request) {
   try {
     const authHeader = req.headers.get('authorization');
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    const isDev = process.env.NODE_ENV === 'development';
+    
+    if (!isDev && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
       return new NextResponse('Non autorisé', { status: 401 });
     }
 

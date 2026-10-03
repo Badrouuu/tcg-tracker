@@ -381,6 +381,12 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Message d'information de mise à jour */}
+      <div className="flex items-center gap-2 text-sm text-muted-foreground bg-primary/5 p-3 rounded-lg border border-primary/10">
+        <span className="text-primary animate-pulse">🔄</span>
+        <p>Les tournois et l'état des billetteries sont synchronisés automatiquement chaque nuit.</p>
+      </div>
+
       {/* Liste */}
       <section className="flex flex-col gap-6">
         {loading ? (
