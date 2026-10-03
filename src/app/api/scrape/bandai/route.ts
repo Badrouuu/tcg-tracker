@@ -23,8 +23,13 @@ async function getCoordinates(locationStr: string) {
   return { lat: null, lng: null };
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const authHeader = req.headers.get('authorization');
+    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+      return new NextResponse('Non autorisé', { status: 401 });
+    }
+
     const mainResponse = await fetch(BANDAI_EVENTS_URL, {
       headers: { 'User-Agent': 'Mozilla/5.0' }
     });
