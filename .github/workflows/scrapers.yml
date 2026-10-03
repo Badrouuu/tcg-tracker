@@ -25,6 +25,10 @@ jobs:
           curl -X GET "${{ secrets.SITE_URL }}/api/scrape/pokemon" \
                -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
                
+          echo "Lancement de la recherche Riftbound..."
+          curl -X GET "${{ secrets.SITE_URL }}/api/scrape/riftbound" \
+               -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+               
       - name: Lancer le Veilleur (Billetteries OPE, Weezevent)
         if: github.event.schedule == '0 8,12,18 * * *' || github.event_name == 'workflow_dispatch'
         run: |
