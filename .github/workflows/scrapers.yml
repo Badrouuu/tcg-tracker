@@ -17,8 +17,12 @@ jobs:
       - name: Lancer le Découvreur (Nouveaux Tournois)
         if: github.event.schedule == '0 2 * * *' || github.event_name == 'workflow_dispatch'
         run: |
-          echo "Lancement de la recherche de nouveaux tournois Bandai..."
+          echo "Lancement de la recherche de nouveaux tournois Bandai (One Piece)..."
           curl -X GET "${{ secrets.SITE_URL }}/api/scrape/bandai" \
+               -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+               
+          echo "Lancement de la recherche LimitlessTCG (Pokémon)..."
+          curl -X GET "${{ secrets.SITE_URL }}/api/scrape/pokemon" \
                -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
                
       - name: Lancer le Veilleur (Billetteries OPE, Weezevent)

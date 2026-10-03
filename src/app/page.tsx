@@ -88,6 +88,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [selectedGame, setSelectedGame] = useState<string>("Tous");
   const [sortBy, setSortBy] = useState<string>("date");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
   
   const [user, setUser] = useState<User | null>(null);
@@ -299,6 +300,16 @@ export default function Home() {
   };
 
   let filteredEvents = selectedGame === "Tous" ? [...events] : events.filter(e => e.game === selectedGame);
+  
+  if (searchQuery.trim() !== "") {
+    const q = searchQuery.toLowerCase();
+    filteredEvents = filteredEvents.filter(e => 
+      e.name.toLowerCase().includes(q) || 
+      e.location.toLowerCase().includes(q) ||
+      (e.organizer && e.organizer.toLowerCase().includes(q))
+    );
+  }
+
   const now = Date.now();
   
   if (sortBy === "followed") {
@@ -333,26 +344,40 @@ export default function Home() {
         <p className="text-xl text-muted-foreground max-w-[700px]">Suis tes tournois favoris, organise tes trajets avec tes amis et reçois une alerte dès l'ouverture des billetteries.</p>
       </section>
 
-      {/* Barre de filtre */}
-      <section className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-muted/30 p-4 rounded-xl border">
-        <div className="flex flex-wrap gap-2">
-          {GAMES.map(game => (
-            <Button key={game} variant={selectedGame === game ? "default" : "outline"} onClick={() => setSelectedGame(game)} className="rounded-full">
-              {game}
-            </Button>
-          ))}
+      {/* Barre de filtre et de recherche */}
+      <section className="flex flex-col gap-4 bg-muted/30 p-4 rounded-xl border">
+        {/* Ligne 1 : Recherche libre */}
+        <div className="w-full">
+          <Input 
+            type="text" 
+            placeholder="Rechercher une ville, un tournoi, un organisateur..." 
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-background border-primary/20 focus-visible:ring-primary"
+          />
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground font-medium">Trier par :</span>
-          <Select value={sortBy} onValueChange={setSortBy}>
-            <SelectTrigger className="w-[180px]"><SelectValue placeholder="Trier par..." /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="date">📅 Date (Prochains)</SelectItem>
-              <SelectItem value="distance">📍 Proximité (Distance)</SelectItem>
-              <SelectItem value="followed">⭐ Suivis uniquement</SelectItem>
-              <SelectItem value="not_followed">❌ Non suivis</SelectItem>
-            </SelectContent>
-          </Select>
+        
+        {/* Ligne 2 : Filtres */}
+        <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-center sm:justify-start">
+            {GAMES.map(game => (
+              <Button key={game} variant={selectedGame === game ? "default" : "outline"} onClick={() => setSelectedGame(game)} className="rounded-full">
+                {game}
+              </Button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-center sm:justify-end">
+            <span className="text-sm text-muted-foreground font-medium hidden sm:inline-block">Trier par :</span>
+            <Select value={sortBy} onValueChange={setSortBy}>
+              <SelectTrigger className="w-[180px]"><SelectValue placeholder="Trier par..." /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="date">📅 Date (Prochains)</SelectItem>
+                <SelectItem value="distance">📍 Proximité (Distance)</SelectItem>
+                <SelectItem value="followed">⭐ Suivis uniquement</SelectItem>
+                <SelectItem value="not_followed">❌ Non suivis</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </section>
 
