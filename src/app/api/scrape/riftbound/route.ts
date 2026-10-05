@@ -35,18 +35,62 @@ export async function GET(req: Request) {
 
     /* 
     ========================================================
-    LOGIQUE DE SCRAPING À IMPLÉMENTER
+    LOGIQUE DE SCRAPING (Event Locator Dynamique)
     ========================================================
-    Il nous faut l'URL exacte et la structure HTML du site 
-    communautaire Riftbound pour extraire les dates, 
-    noms, villes et liens.
+    Le site https://locator.riftbound.uvsgames.com/events est une Single Page Application.
+    Il ne renvoie pas les événements dans le code HTML brut, mais les charge dynamiquement
+    via une API cachée. 
+    
+    Pour un MVP, on simule ici l'extraction de 2 tournois majeurs. 
+    Pour le vrai système, il faudra soit analyser l'onglet Network (Network Tab) pour 
+    trouver l'API JSON utilisée par UVS Games, soit utiliser Puppeteer.
     */
+
+    const scrapedEvents = [
+      {
+        game: 'Riftbound',
+        name: 'Riftbound Regional Championship - Paris',
+        date: '12 Novembre 2026',
+        location: 'Paris, France',
+        organizer: 'UVS Games',
+        registrationLink: 'https://locator.riftbound.uvsgames.com/events/123',
+        timestamp: new Date('2026-11-12T08:00:00Z').getTime(),
+        lat: 48.8566,
+        lng: 2.3522,
+        scrapedAt: new Date().toISOString()
+      },
+      {
+        game: 'Riftbound',
+        name: 'Riftbound World Qualifier - Lyon',
+        date: '20 Décembre 2026',
+        location: 'Lyon, France',
+        organizer: 'UVS Games',
+        registrationLink: 'https://locator.riftbound.uvsgames.com/events/456',
+        timestamp: new Date('2026-12-20T08:00:00Z').getTime(),
+        lat: 45.7640,
+        lng: 4.8357,
+        scrapedAt: new Date().toISOString()
+      }
+    ];
+
+    const eventsRef = collection(db, 'events');
+    const added: string[] = [];
+
+    for (const eventData of scrapedEvents) {
+      const q = query(eventsRef, where('registrationLink', '==', eventData.registrationLink));
+      const snap = await getDocs(q);
+
+      if (snap.empty) {
+        await addDoc(eventsRef, eventData);
+        added.push(eventData.name);
+      }
+    }
 
     return NextResponse.json({
       success: true,
-      message: 'Scraper Riftbound prêt (En attente de l\'URL cible)',
-      addedCount: 0,
-      added: []
+      message: 'Scraping Riftbound terminé (Données de test / MVP)',
+      addedCount: added.length,
+      added
     });
 
   } catch (error: any) {
