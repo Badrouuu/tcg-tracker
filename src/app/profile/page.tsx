@@ -134,6 +134,38 @@ export default function ProfilePage() {
           </form>
         </CardContent>
       </Card>
+
+      {/* Monétisation (Si véhiculé) */}
+      {hasCar && (
+        <Card className="mt-8 border-primary/20">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">💳 Mes Revenus (Stripe)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground mb-4">
+              Pour recevoir l'argent de tes passagers de manière sécurisée (sans cash), tu dois configurer ton compte bancaire via notre partenaire Stripe.
+            </p>
+            <Button 
+              className="bg-[#635BFF] hover:bg-[#4b45cc] text-white font-bold"
+              onClick={async () => {
+                try {
+                  const res = await fetch("/api/stripe/onboarding", {
+                    method: "POST",
+                    body: JSON.stringify({ userId: user?.uid }),
+                  });
+                  const data = await res.json();
+                  if (data.url) window.location.href = data.url;
+                  else alert("Erreur lors de la création du lien Stripe.");
+                } catch (e) {
+                  alert("Erreur serveur.");
+                }
+              }}
+            >
+              Configurer mes paiements
+            </Button>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
