@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import DynamicMap from "@/components/DynamicMap";
 
 interface TicketInfo {
   type: string;
@@ -107,6 +108,13 @@ export default function Home() {
   const [cpPrice, setCpPrice] = useState<number | "">("");
   const [cpRetDate, setCpRetDate] = useState("");
   const [cpSubmitting, setCpSubmitting] = useState(false);
+  const [cpExactLocation, setCpExactLocation] = useState<{lat: number, lng: number, address: string} | null>(null);
+
+  // Demande Passager
+  const [passengerAppModalOpen, setPassengerAppModalOpen] = useState(false);
+  const [selectedCarpoolForApp, setSelectedCarpoolForApp] = useState<Carpool | null>(null);
+  const [passengerPickup, setPassengerPickup] = useState<{lat: number, lng: number, address: string} | null>(null);
+  const [passengerPickupText, setPassengerPickupText] = useState("");
 
   const GAMES = ["Tous", "One Piece", "Pokémon", "Riftbound"];
 
@@ -249,7 +257,8 @@ export default function Home() {
         driverId: user.uid,
         driverPseudo: uData?.pseudo || "Anonyme",
         driverAvatar: uData?.avatarUrl || "",
-        fromCity: cpFromCity,
+        fromCity: cpExactLocation ? cpExactLocation.address : cpFromCity,
+        exactDeparture: cpExactLocation,
         departureDate: cpDepDate,
         departureTime: cpDepTime,
         seats: cpSeats,
@@ -267,17 +276,28 @@ export default function Home() {
 
   const applyToCarpool = async (cp: Carpool) => {
     if (!user) return alert("Connecte-toi pour demander une place.");
+    setSelectedCarpoolForApp(cp);
+    setPassengerPickup(null);
+    setPassengerPickupText("");
+    setPassengerAppModalOpen(true);
+  };
+
+  const submitPassengerApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !selectedCarpoolForApp) return;
     try {
       const uDoc = await getDoc(doc(db, "users", user.uid));
       await addDoc(collection(db, "carpool_applications"), {
-        carpoolId: cp.id,
-        driverId: cp.driverId,
+        carpoolId: selectedCarpoolForApp.id,
+        driverId: selectedCarpoolForApp.driverId,
         passengerId: user.uid,
         passengerPseudo: uDoc.data()?.pseudo || "Joueur",
         status: "pending",
-        appliedAt: new Date().toISOString()
+        appliedAt: new Date().toISOString(),
+        pickupRequest: passengerPickup || passengerPickupText
       });
       alert("Demande envoyée au conducteur ! Tu peux la suivre dans 'Mes Trajets'.");
+      setPassengerAppModalOpen(false);
     } catch(e) {
       alert("Erreur lors de la demande");
     }
@@ -531,19 +551,27 @@ export default function Home() {
               Propose des places dans ta voiture pour ce tournoi. Tes amis et les autres joueurs pourront te contacter.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={submitCarpool} className="space-y-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="fromCity">Ville de départ</Label>
-                <Input id="fromCity" required value={cpFromCity} onChange={e => setCpFromCity(e.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="price">Prix par place (€)</Label>
-                <Input id="price" type="number" min="0" placeholder="Ex: 15" required value={cpPrice} onChange={e => setCpPrice(e.target.value !== "" ? Number(e.target.value) : "")} />
+          <form onSubmit={submitCarpool} className="space-y-4 py-4 max-h-[70vh] overflow-y-auto px-1">
+            <div className="space-y-2">
+              <Label htmlFor="fromCity">Point de départ exact (Clique sur la carte ou tape la ville)</Label>
+              <Input id="fromCity" placeholder="Ex: Gare de Lyon, Paris" required value={cpFromCity} onChange={e => {
+                setCpFromCity(e.target.value);
+                setCpExactLocation(null);
+              }} />
+              <div className="mt-2 border rounded-md p-1 bg-muted/20">
+                <DynamicMap 
+                  center={cpExactLocation || {lat: 48.8566, lng: 2.3522}} 
+                  selectedPoint={cpExactLocation}
+                  onPointSelected={(pt, addr) => {
+                    setCpExactLocation({ ...pt, address: addr });
+                    setCpFromCity(addr);
+                  }}
+                />
+                <p className="text-xs text-muted-foreground mt-1 text-center">Clique sur la carte pour définir ton point de départ précis.</p>
               </div>
             </div>
-            
-            <div className="grid grid-cols-2 gap-4">
+
+            <div className="grid grid-cols-2 gap-4 mt-4">
               <div className="space-y-2">
                 <Label htmlFor="depDate">Date de l'Aller</Label>
                 <Input id="depDate" type="date" required value={cpDepDate} onChange={e => setCpDepDate(e.target.value)} />
@@ -560,14 +588,59 @@ export default function Home() {
                 <Input id="seats" type="number" min="1" max="8" required value={cpSeats} onChange={e => setCpSeats(parseInt(e.target.value))} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="retDate">Date du Retour (Optionnel)</Label>
-                <Input id="retDate" type="date" value={cpRetDate} onChange={e => setCpRetDate(e.target.value)} />
+                <Label htmlFor="price">Prix par place (€)</Label>
+                <Input id="price" type="number" min="0" placeholder="Ex: 15" required value={cpPrice} onChange={e => setCpPrice(e.target.value !== "" ? Number(e.target.value) : "")} />
               </div>
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="retDate">Date du Retour (Optionnel)</Label>
+              <Input id="retDate" type="date" value={cpRetDate} onChange={e => setCpRetDate(e.target.value)} />
             </div>
 
             <DialogFooter className="mt-6">
               <Button type="button" variant="ghost" onClick={() => setCarpoolFormOpen(false)}>Annuler</Button>
               <Button type="submit" disabled={cpSubmitting}>{cpSubmitting ? 'Envoi...' : 'Publier le trajet'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      {/* Modal Demande Passager */}
+      <Dialog open={passengerAppModalOpen} onOpenChange={setPassengerAppModalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Demander une place 🙋‍♂️</DialogTitle>
+            <DialogDescription>
+              Dis au conducteur d'où tu aimerais partir. S'il doit faire un détour, il pourra te proposer un tarif négocié.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={submitPassengerApp} className="space-y-4 py-4 max-h-[70vh] overflow-y-auto px-1">
+            <div className="space-y-2">
+              <Label>Ton point de rendez-vous souhaité (ex: Gare, Péage...)</Label>
+              <Input 
+                placeholder="Ex: Gare de Massy-Palaiseau" 
+                value={passengerPickupText} 
+                onChange={e => {
+                  setPassengerPickupText(e.target.value);
+                  setPassengerPickup(null);
+                }} 
+              />
+              <div className="mt-2 border rounded-md p-1 bg-muted/20">
+                <DynamicMap 
+                  center={passengerPickup || cpExactLocation || {lat: 48.8566, lng: 2.3522}} 
+                  selectedPoint={passengerPickup}
+                  onPointSelected={(pt, addr) => {
+                    setPassengerPickup({ ...pt, address: addr });
+                    setPassengerPickupText(addr);
+                  }}
+                />
+                <p className="text-xs text-muted-foreground mt-1 text-center">Ou clique sur la carte pour être très précis.</p>
+              </div>
+            </div>
+            
+            <DialogFooter className="mt-6">
+              <Button type="button" variant="ghost" onClick={() => setPassengerAppModalOpen(false)}>Annuler</Button>
+              <Button type="submit">Envoyer la demande</Button>
             </DialogFooter>
           </form>
         </DialogContent>
