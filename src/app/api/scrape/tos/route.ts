@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import * as chrono from 'chrono-node';
 import { db } from '@/lib/firebase';
-import { collection, getDocs, doc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, updateDoc, addDoc, query, where, collectionGroup } from 'firebase/firestore';
 
 // Parseur spécifique pour OPE Tickets (Organized Play Events)
 function parseOPETickets(text: string) {
@@ -130,6 +130,32 @@ export async function GET(req: Request) {
         if (extractedTickets.length > 0) {
           await updateDoc(doc(db, 'events', eventDoc.id), { tickets: extractedTickets });
           updates.push(`[${event.name}] ${extractedTickets.length} ticket(s) mis à jour depuis sa billetterie.`);
+
+          // LOGIQUE DE NOTIFICATION
+          // On vérifie si un ticket vient de passer "Available"
+          const wasAvailable = event.tickets && event.tickets.some((t: any) => t.status === 'Available');
+          const isNowAvailable = extractedTickets.some(t => t.status === 'Available');
+
+          if (!wasAvailable && isNowAvailable) {
+            // Trouver tous les abonnés à cet événement
+            const followersSnap = await getDocs(query(collectionGroup(db, 'followed_events'), where('eventId', '==', eventDoc.id)));
+            
+            for (const followerDoc of followersSnap.docs) {
+              const userId = followerDoc.ref.parent.parent?.id;
+              if (userId) {
+                await addDoc(collection(db, 'notifications'), {
+                  userId,
+                  type: 'TICKET_OPEN',
+                  title: 'Billetterie Ouverte ! 🎟️',
+                  message: `Des billets sont maintenant disponibles pour ${event.name}.`,
+                  read: false,
+                  link: event.registrationLink || '/',
+                  createdAt: Date.now()
+                });
+              }
+            }
+            updates.push(`[${event.name}] Notification envoyée à ${followersSnap.docs.length} abonné(s) !`);
+          }
         } else if (event.tickets) {
           // Nettoyer si plus aucun ticket
           await updateDoc(doc(db, 'events', eventDoc.id), { tickets: null });

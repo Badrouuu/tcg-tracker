@@ -64,6 +64,13 @@ export default function MyTripsPage() {
   const [negoOpen, setNegoOpen] = useState(false);
   const [negoPrice, setNegoPrice] = useState<number | "">("");
 
+  // Review State
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewApp, setReviewApp] = useState<Application | null>(null);
+  const [reviewCarpool, setReviewCarpool] = useState<Carpool | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -349,6 +356,14 @@ export default function MyTripsPage() {
                         <Button size="sm" variant="outline" className="border-blue-200 text-blue-600 hover:bg-blue-50" onClick={() => openChat(app)}>💬 Discuter</Button>
                       )}
                       
+                      {app.status === "accepted" && cp && new Date(cp.departureDate) < new Date() && (
+                        <Button size="sm" variant="default" className="bg-yellow-500 hover:bg-yellow-600 text-white" onClick={() => {
+                          setReviewApp(app);
+                          setReviewCarpool(cp);
+                          setReviewOpen(true);
+                        }}>⭐ Noter le conducteur</Button>
+                      )}
+                      
                       {app.status === "pending" && (
                         <Button size="sm" variant="outline" className="text-red-500 hover:text-red-600" onClick={() => cancelApplication(app.id)}>Annuler</Button>
                       )}
@@ -430,6 +445,60 @@ export default function MyTripsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Review Dialog */}
+      <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Noter le conducteur</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-4">
+            <p className="text-sm text-muted-foreground">
+              Comment s'est passé ton trajet avec <span className="font-bold">{reviewCarpool?.driverPseudo}</span> ?
+            </p>
+            <div className="flex flex-col gap-2">
+              <Label>Note (sur 5)</Label>
+              <div className="flex items-center gap-2">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button key={star} onClick={() => setReviewRating(star)} className={`text-2xl ${reviewRating >= star ? 'text-yellow-500' : 'text-gray-300'}`}>
+                    ★
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>Commentaire</Label>
+              <Input 
+                placeholder="Super trajet, très sympa !" 
+                value={reviewComment} 
+                onChange={(e) => setReviewComment(e.target.value)} 
+              />
+            </div>
+            <Button className="w-full" onClick={async () => {
+              if (!user || !reviewApp || !reviewCarpool) return;
+              try {
+                const uDoc = await getDoc(doc(db, "users", user.uid));
+                await addDoc(collection(db, "reviews"), {
+                  targetUserId: reviewCarpool.driverId,
+                  authorId: user.uid,
+                  authorPseudo: uDoc.data()?.pseudo || "Anonyme",
+                  eventId: reviewCarpool.eventId,
+                  rating: reviewRating,
+                  comment: reviewComment,
+                  createdAt: new Date().toISOString()
+                });
+                alert("Avis envoyé avec succès !");
+                setReviewOpen(false);
+              } catch (e) {
+                alert("Erreur lors de l'envoi de l'avis.");
+              }
+            }}>
+              Envoyer l'avis
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
     </div>
   );
 }

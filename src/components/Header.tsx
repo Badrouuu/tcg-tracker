@@ -6,17 +6,37 @@ import { useEffect, useState } from "react";
 import { auth } from "@/lib/firebase";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 
+import { db } from "@/lib/firebase";
+import { collection, query, where, onSnapshot } from "firebase/firestore";
+
 export function Header() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
     });
-    return () => unsubscribe();
+    return () => unsubscribeAuth();
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadCount(0);
+      return;
+    }
+    const q = query(
+      collection(db, "notifications"),
+      where("userId", "==", user.uid),
+      where("read", "==", false)
+    );
+    const unsubscribeNotifs = onSnapshot(q, (snapshot) => {
+      setUnreadCount(snapshot.size);
+    });
+    return () => unsubscribeNotifs();
+  }, [user]);
 
   const handleSignOut = () => {
     signOut(auth);
@@ -47,6 +67,14 @@ export function Header() {
                   </Link>
                   <Link href="/profile">
                     <Button variant="ghost">Mon Profil</Button>
+                  </Link>
+                  <Link href="/notifications" className="relative flex items-center justify-center p-2 rounded-full hover:bg-muted ml-2">
+                    <span className="text-xl">🔔</span>
+                    {unreadCount > 0 && (
+                      <span className="absolute top-0 right-0 -mt-1 -mr-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
                   </Link>
                   <span className="text-sm font-medium text-muted-foreground mx-4 hidden lg:inline-block border-l pl-4">
                     {user.email}
