@@ -350,13 +350,40 @@ export default function MyTripsPage() {
                     <div className="flex flex-wrap items-center gap-3">
                       {app.status === "pending" && <span className="text-sm font-bold text-orange-500 bg-orange-100 px-3 py-1 rounded-full">En attente ⏳</span>}
                       {app.status === "accepted" && <span className="text-sm font-bold text-green-600 bg-green-100 px-3 py-1 rounded-full">Accepté ✅</span>}
+                      {app.status === "paid" && <span className="text-sm font-bold text-purple-600 bg-purple-100 px-3 py-1 rounded-full">Payé 💳</span>}
                       {app.status === "rejected" && <span className="text-sm font-bold text-red-600 bg-red-100 px-3 py-1 rounded-full">Refusé ❌</span>}
                       
-                      {(app.status === "pending" || app.status === "accepted") && (
+                      {(app.status === "pending" || app.status === "accepted" || app.status === "paid") && (
                         <Button size="sm" variant="outline" className="border-blue-200 text-blue-600 hover:bg-blue-50" onClick={() => openChat(app)}>💬 Discuter</Button>
                       )}
+
+                      {app.status === "accepted" && cp && (
+                        <Button 
+                          size="sm" 
+                          className="bg-green-600 hover:bg-green-700 text-white font-bold" 
+                          onClick={async () => {
+                            try {
+                              const res = await fetch("/api/stripe/checkout", {
+                                method: "POST",
+                                body: JSON.stringify({
+                                  applicationId: app.id,
+                                  carpoolId: cp.id,
+                                  passengerId: user?.uid
+                                }),
+                              });
+                              const data = await res.json();
+                              if (data.url) window.location.href = data.url;
+                              else alert(`Erreur: ${data.error || 'Erreur Stripe'}`);
+                            } catch(e) {
+                              alert("Erreur réseau");
+                            }
+                          }}
+                        >
+                          💳 Payer ma place ({app.agreedPrice || cp.price}€)
+                        </Button>
+                      )}
                       
-                      {app.status === "accepted" && cp && new Date(cp.departureDate) < new Date() && (
+                      {(app.status === "accepted" || app.status === "paid") && cp && new Date(cp.departureDate) < new Date() && (
                         <Button size="sm" variant="default" className="bg-yellow-500 hover:bg-yellow-600 text-white" onClick={() => {
                           setReviewApp(app);
                           setReviewCarpool(cp);
