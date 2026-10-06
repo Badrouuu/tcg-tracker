@@ -25,6 +25,11 @@ export async function POST(req: Request) {
         type: 'express',
         country: 'FR',
         email: userData.email,
+        business_type: 'individual',
+        business_profile: {
+          url: 'https://tcg-tracker.com', // On donne l'URL de NOTRE appli
+          product_description: 'Partage de frais de covoiturage pour tournois de cartes.',
+        },
         capabilities: {
           transfers: { requested: true },
         },

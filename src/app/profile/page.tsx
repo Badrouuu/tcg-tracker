@@ -154,10 +154,13 @@ export default function ProfilePage() {
                     body: JSON.stringify({ userId: user?.uid }),
                   });
                   const data = await res.json();
-                  if (data.url) window.location.href = data.url;
-                  else alert("Erreur lors de la création du lien Stripe.");
-                } catch (e) {
-                  alert("Erreur serveur.");
+                  if (data.url) {
+                    window.location.href = data.url;
+                  } else {
+                    alert(`Erreur API: ${data.error || "Impossible de créer le lien."}`);
+                  }
+                } catch (e: any) {
+                  alert(`Erreur réseau: ${e.message}`);
                 }
               }}
             >
