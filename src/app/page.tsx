@@ -276,6 +276,7 @@ export default function Home() {
 
   const applyToCarpool = async (cp: Carpool) => {
     if (!user) return alert("Connecte-toi pour demander une place.");
+    if (!followedEvents.has(cp.eventId)) return alert("Tu dois d'abord suivre cet événement (clique sur ⭐ Suivre) avant de demander une place !");
     setSelectedCarpoolForApp(cp);
     setPassengerPickup(null);
     setPassengerPickupText("");
