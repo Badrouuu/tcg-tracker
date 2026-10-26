@@ -389,7 +389,7 @@ export default function Home() {
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto justify-center sm:justify-end">
             <span className="text-sm text-muted-foreground font-medium hidden sm:inline-block">Trier par :</span>
-            <Select value={sortBy} onValueChange={setSortBy}>
+            <Select value={sortBy} onValueChange={(val: any) => setSortBy(val || "date")}>
               <SelectTrigger className="w-[180px]"><SelectValue placeholder="Trier par..." /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="date">📅 Date (Prochains)</SelectItem>
@@ -429,7 +429,7 @@ export default function Home() {
                       </span>
                       {isPast && <span className="text-xs font-bold text-red-500 uppercase">Terminé</span>}
                     </div>
-                    {userLocation && event.lat && sortBy === "distance" && (
+                    {userLocation && event.lat != null && event.lng != null && sortBy === "distance" && (
                       <span className="text-xs font-bold text-muted-foreground">{Math.round(calculateDistance(userLocation.lat, userLocation.lng, event.lat, event.lng))} km</span>
                     )}
                   </div>
@@ -529,13 +529,13 @@ export default function Home() {
                     {followedEvents.has(event.id) ? "✅ Suivi" : "⭐ Suivre l'événement"}
                   </Button>
                   {event.registrationLink && (
-                    <Button variant="outline" className="w-full border-green-600/30 text-green-600 hover:bg-green-600/10" asChild>
-                      <a href={event.registrationLink} target="_blank" rel="noreferrer">Billetterie Externe</a>
-                    </Button>
+                    <a href={event.registrationLink} target="_blank" rel="noreferrer" className="w-full">
+                      <Button variant="outline" className="w-full border-green-600/30 text-green-600 hover:bg-green-600/10">Billetterie Externe</Button>
+                    </a>
                   )}
-                  <Button variant="outline" className="w-full" asChild>
-                    <a href={getBookingUrl(event)} target="_blank" rel="noreferrer">🏨 Voir Hôtels (Dates auto)</a>
-                  </Button>
+                  <a href={getBookingUrl(event)} target="_blank" rel="noreferrer" className="w-full">
+                    <Button variant="outline" className="w-full">🏨 Voir Hôtels (Dates auto)</Button>
+                  </a>
                 </div>
               </div>
             )})}

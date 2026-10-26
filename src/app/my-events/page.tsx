@@ -100,7 +100,7 @@ export default function MyEventsPage() {
       {events.length === 0 ? (
         <div className="text-center p-12 border rounded-xl bg-muted/50 mt-8">
           <p className="text-lg mb-4">Tu ne suis aucun tournoi pour le moment.</p>
-          <Button asChild><Link href="/">Découvrir les événements</Link></Button>
+          <Button onClick={() => window.location.href = "/"}>Découvrir les événements</Button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -131,13 +131,13 @@ export default function MyEventsPage() {
                   Ne plus suivre
                 </Button>
                 {event.registrationLink && (
-                  <Button variant="outline" className="w-full border-green-600/30 text-green-600 hover:bg-green-600/10" asChild>
-                    <a href={event.registrationLink} target="_blank" rel="noreferrer">Billetterie Externe</a>
-                  </Button>
+                  <a href={event.registrationLink} target="_blank" rel="noreferrer" className="w-full">
+                    <Button variant="outline" className="w-full border-green-600/30 text-green-600 hover:bg-green-600/10">Billetterie Externe</Button>
+                  </a>
                 )}
-                <Button variant="outline" className="w-full" asChild>
-                  <a href={getBookingUrl(event)} target="_blank" rel="noreferrer">🏨 Voir Hôtels (Dates auto)</a>
-                </Button>
+                <a href={getBookingUrl(event)} target="_blank" rel="noreferrer" className="w-full">
+                  <Button variant="outline" className="w-full">🏨 Voir Hôtels (Dates auto)</Button>
+                </a>
               </div>
             </div>
           )})}

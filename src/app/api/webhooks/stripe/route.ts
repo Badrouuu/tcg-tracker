@@ -4,7 +4,7 @@ import { db } from '@/lib/firebase';
 import { doc, updateDoc, getDoc, addDoc, collection } from 'firebase/firestore';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string, {
-  apiVersion: '2024-06-20',
+  apiVersion: '2026-09-30.endive' as any,
 });
 
 // Le webhook secret est fourni par Stripe quand tu configures le webhook dans le Dashboard

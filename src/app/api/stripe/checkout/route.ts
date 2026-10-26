@@ -4,7 +4,7 @@ import { db } from '@/lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string, {
-  apiVersion: '2024-06-20',
+  apiVersion: '2026-09-30.endive' as any,
 });
 
 export async function POST(req: Request) {
@@ -41,7 +41,6 @@ export async function POST(req: Request) {
 
     // 4. Créer la session Checkout Stripe
     const session = await stripe.checkout.sessions.create({
-      payment_method_types: ['card'],
       mode: 'payment',
       line_items: [
         {

@@ -18,6 +18,8 @@ interface Carpool {
   departureDate: string;
   seats: number;
   price?: number;
+  driverId?: string;
+  driverPseudo?: string;
 }
 
 interface Application {
@@ -26,7 +28,7 @@ interface Application {
   driverId: string;
   passengerId: string;
   passengerPseudo: string;
-  status: "pending" | "accepted" | "rejected";
+  status: "pending" | "accepted" | "rejected" | "paid";
   appliedAt: string;
   negotiatedPrice?: number;
   agreedPrice?: number;
