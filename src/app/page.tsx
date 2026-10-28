@@ -345,6 +345,11 @@ export default function Home() {
     filteredEvents = filteredEvents.filter(e => !followedEvents.has(e.id));
   }
 
+  // Événements avec billetterie ouvrant prochainement
+  const upcomingTicketDrops = filteredEvents.filter(e => 
+    e.registrationOpeningDate && new Date(e.registrationOpeningDate).getTime() > now
+  ).sort((a, b) => new Date(a.registrationOpeningDate!).getTime() - new Date(b.registrationOpeningDate!).getTime());
+
   filteredEvents.sort((a, b) => {
     const timeA = a.timestamp || new Date(a.scrapedAt).getTime();
     const timeB = b.timestamp || new Date(b.scrapedAt).getTime();
@@ -352,6 +357,17 @@ export default function Home() {
     const isPastB = timeB < now;
     if (isPastA && !isPastB) return 1;
     if (!isPastA && isPastB) return -1;
+
+    // Si l'utilisateur choisit le tri par billetteries imminentes
+    if (sortBy === "hot_tickets") {
+      const openA = a.registrationOpeningDate ? new Date(a.registrationOpeningDate).getTime() : Infinity;
+      const openB = b.registrationOpeningDate ? new Date(b.registrationOpeningDate).getTime() : Infinity;
+      const isSoonA = openA > now;
+      const isSoonB = openB > now;
+      if (isSoonA && !isSoonB) return -1;
+      if (!isSoonA && isSoonB) return 1;
+      if (isSoonA && isSoonB) return openA - openB;
+    }
       
     if (sortBy === "distance" && userLocation) {
       if (!a.lat || !a.lng) return 1;
@@ -395,9 +411,10 @@ export default function Home() {
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto justify-center sm:justify-end">
             <span className="text-sm text-muted-foreground font-medium hidden sm:inline-block">{t("sort_by")}</span>
-            <Select value={sortBy} onValueChange={(val: any) => setSortBy(val || "date")}>
-              <SelectTrigger className="w-[180px]"><SelectValue placeholder={t("sort_by")} /></SelectTrigger>
+            <Select value={sortBy} onValueChange={(val: any) => setSortBy(val || "hot_tickets")}>
+              <SelectTrigger className="w-[200px]"><SelectValue placeholder={t("sort_by")} /></SelectTrigger>
               <SelectContent>
+                <SelectItem value="hot_tickets">{t("sort_hot_tickets")}</SelectItem>
                 <SelectItem value="date">{t("sort_date")}</SelectItem>
                 <SelectItem value="distance">{t("sort_distance")}</SelectItem>
                 <SelectItem value="followed">{t("sort_followed")}</SelectItem>
@@ -413,6 +430,64 @@ export default function Home() {
         <span className="text-primary animate-pulse">🔄</span>
         <p>{t("sync_notice")}</p>
       </div>
+
+      {/* Section Mise en Évidence : Billetteries Ouvrant Bientôt */}
+      {upcomingTicketDrops.length > 0 && searchQuery.trim() === "" && sortBy !== "followed" && sortBy !== "not_followed" && (
+        <section className="p-6 bg-gradient-to-r from-red-950/40 via-background to-amber-950/30 rounded-2xl border-2 border-red-500/40 shadow-lg">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-6">
+            <div>
+              <h2 className="text-2xl font-black text-red-500 flex items-center gap-2">
+                {t("hot_section_title")}
+              </h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                {t("hot_section_desc")}
+              </p>
+            </div>
+            <span className="px-3 py-1 bg-red-500/20 text-red-400 border border-red-500/30 rounded-full text-xs font-bold animate-pulse">
+              {upcomingTicketDrops.length} tournoi(s)
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {upcomingTicketDrops.map((event) => (
+              <div key={`hot-${event.id}`} className="border-2 border-red-500/40 rounded-xl p-5 flex flex-col justify-between bg-card/90 shadow-md">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                      {event.game || "TCG"}
+                    </span>
+                    <span className="text-[10px] uppercase font-bold text-red-400 bg-red-950/60 px-2 py-0.5 rounded border border-red-800">
+                      Drop imminent
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-bold mb-2 leading-tight">{event.name}</h3>
+
+                  <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 rounded-md">
+                    <p className="text-xs font-bold text-red-700 dark:text-red-400 uppercase mb-1">🚨 Ouverture dans</p>
+                    <Countdown targetDate={event.registrationOpeningDate!} />
+                  </div>
+
+                  <p className="text-sm text-muted-foreground flex items-center gap-2 mb-1">📅 {event.date}</p>
+                  <p className="text-sm text-muted-foreground flex items-center gap-2 mb-4">📍 {event.location}</p>
+                </div>
+
+                <div className="flex flex-col gap-2 mt-2">
+                  <Button variant={followedEvents.has(event.id) ? "default" : "secondary"} className="w-full font-bold" onClick={() => toggleFollow(event.id)}>
+                    {followedEvents.has(event.id) ? t("event_following") : t("event_follow")}
+                  </Button>
+                  {event.registrationLink && (
+                    <a href={event.registrationLink} target="_blank" rel="noreferrer" className="w-full">
+                      <Button variant="outline" className="w-full border-green-600/30 text-green-600 hover:bg-green-600/10 font-bold">
+                        {t("btn_external_ticket")} ↗
+                      </Button>
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Liste */}
       <section className="flex flex-col gap-6">

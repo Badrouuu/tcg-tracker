@@ -36,10 +36,17 @@ export const translations: Translations = {
   },
   filter_all: { fr: "Tous", en: "All", es: "Todos" },
   sort_by: { fr: "Trier par :", en: "Sort by:", es: "Ordenar por:" },
+  sort_hot_tickets: { fr: "🚨 Billetteries Imminentes", en: "🚨 Opening Soon First", es: "🚨 Apertura Inminente" },
   sort_date: { fr: "📅 Date (Prochains)", en: "📅 Date (Upcoming)", es: "📅 Fecha (Próximos)" },
   sort_distance: { fr: "📍 Proximité (Distance)", en: "📍 Distance (Nearest)", es: "📍 Distancia (Cercanos)" },
   sort_followed: { fr: "⭐ Suivis uniquement", en: "⭐ Favorites only", es: "⭐ Solo seguidos" },
   sort_not_followed: { fr: "❌ Non suivis", en: "❌ Not followed", es: "❌ No seguidos" },
+  hot_section_title: { fr: "🚨 Billetteries Ouvrant Très Bientôt", en: "🚨 Ticket Sales Opening Soon", es: "🚨 Entradas a la venta próximamente" },
+  hot_section_desc: { 
+    fr: "Ces tournois ouvrent leurs inscriptions dans les prochains jours. Prépare-toi à cliquer !", 
+    en: "These tournaments open registrations in the coming days. Get ready to click!", 
+    es: "Estos torneos abren inscripciones en los próximos días. ¡Prepárate!" 
+  },
   sync_notice: { 
     fr: "Les tournois et l'état des billetteries sont synchronisés automatiquement chaque nuit.", 
     en: "Tournaments and ticket availability are automatically synchronized every night.", 
