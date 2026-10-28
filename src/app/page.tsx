@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import DynamicMap from "@/components/DynamicMap";
 import { toast } from "sonner";
+import { useTranslation } from "@/lib/translations";
 
 interface TicketInfo {
   type: string;
@@ -117,6 +118,7 @@ export default function Home() {
   const [passengerPickup, setPassengerPickup] = useState<{lat: number, lng: number, address: string} | null>(null);
   const [passengerPickupText, setPassengerPickupText] = useState("");
 
+  const { t } = useTranslation();
   const GAMES = ["Tous", "One Piece", "Pokémon", "Riftbound"];
 
   useEffect(() => {
@@ -365,8 +367,8 @@ export default function Home() {
       
       {/* Hero */}
       <section className="flex flex-col items-center text-center space-y-4 py-12">
-        <h1 className="text-4xl font-extrabold tracking-tight lg:text-5xl">Ne rate plus aucune inscription.</h1>
-        <p className="text-xl text-muted-foreground max-w-[700px]">Suis tes tournois favoris, organise tes trajets avec tes amis et reçois une alerte dès l'ouverture des billetteries.</p>
+        <h1 className="text-4xl font-extrabold tracking-tight lg:text-5xl">{t("hero_title")}</h1>
+        <p className="text-xl text-muted-foreground max-w-[700px]">{t("hero_subtitle")}</p>
       </section>
 
       {/* Barre de filtre et de recherche */}
@@ -375,7 +377,7 @@ export default function Home() {
         <div className="w-full">
           <Input 
             type="text" 
-            placeholder="Rechercher une ville, un tournoi, un organisateur..." 
+            placeholder={t("search_placeholder")} 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-background border-primary/20 focus-visible:ring-primary"
@@ -387,19 +389,19 @@ export default function Home() {
           <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-center sm:justify-start">
             {GAMES.map(game => (
               <Button key={game} variant={selectedGame === game ? "default" : "outline"} onClick={() => setSelectedGame(game)} className="rounded-full">
-                {game}
+                {game === "Tous" ? t("filter_all") : game}
               </Button>
             ))}
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto justify-center sm:justify-end">
-            <span className="text-sm text-muted-foreground font-medium hidden sm:inline-block">Trier par :</span>
+            <span className="text-sm text-muted-foreground font-medium hidden sm:inline-block">{t("sort_by")}</span>
             <Select value={sortBy} onValueChange={(val: any) => setSortBy(val || "date")}>
-              <SelectTrigger className="w-[180px]"><SelectValue placeholder="Trier par..." /></SelectTrigger>
+              <SelectTrigger className="w-[180px]"><SelectValue placeholder={t("sort_by")} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="date">📅 Date (Prochains)</SelectItem>
-                <SelectItem value="distance">📍 Proximité (Distance)</SelectItem>
-                <SelectItem value="followed">⭐ Suivis uniquement</SelectItem>
-                <SelectItem value="not_followed">❌ Non suivis</SelectItem>
+                <SelectItem value="date">{t("sort_date")}</SelectItem>
+                <SelectItem value="distance">{t("sort_distance")}</SelectItem>
+                <SelectItem value="followed">{t("sort_followed")}</SelectItem>
+                <SelectItem value="not_followed">{t("sort_not_followed")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -409,7 +411,7 @@ export default function Home() {
       {/* Message d'information de mise à jour */}
       <div className="flex items-center gap-2 text-sm text-muted-foreground bg-primary/5 p-3 rounded-lg border border-primary/10">
         <span className="text-primary animate-pulse">🔄</span>
-        <p>Les tournois et l'état des billetteries sont synchronisés automatiquement chaque nuit.</p>
+        <p>{t("sync_notice")}</p>
       </div>
 
       {/* Liste */}
@@ -506,9 +508,9 @@ export default function Home() {
                               
                               {!isDriver && !isPast && (
                                 hasApplied ? (
-                                  <Button size="sm" variant="secondary" disabled className="w-full h-7 text-xs font-bold mt-1">Demande envoyée</Button>
+                                  <Button size="sm" variant="secondary" disabled className="w-full h-7 text-xs font-bold mt-1">✓ {t("btn_request_seat")}</Button>
                                 ) : (
-                                  <Button size="sm" onClick={() => applyToCarpool(cp)} className="w-full h-7 text-xs font-bold mt-1">Demander une place</Button>
+                                  <Button size="sm" onClick={() => applyToCarpool(cp)} className="w-full h-7 text-xs font-bold mt-1">{t("btn_request_seat")}</Button>
                                 )
                               )}
                             </div>
@@ -516,12 +518,12 @@ export default function Home() {
                         })}
                       </div>
                     ) : (
-                      <p className="text-xs text-muted-foreground mb-3 italic">Aucun trajet proposé pour le moment.</p>
+                      <p className="text-xs text-muted-foreground mb-3 italic">{t("no_events_found")}</p>
                     )}
                     
                     {!isPast && (
                       <Button variant="outline" size="sm" className="w-full text-xs font-bold border-blue-200 text-blue-600 hover:bg-blue-50" onClick={() => openCarpoolModal(event.id)}>
-                        Proposer un trajet
+                        {t("btn_offer_carpool")}
                       </Button>
                     )}
                   </div>
@@ -530,15 +532,15 @@ export default function Home() {
                 
                 <div className="mt-2 flex flex-col gap-2">
                   <Button variant={followedEvents.has(event.id) ? "default" : "secondary"} className={`w-full font-bold ${followedEvents.has(event.id) ? 'bg-primary text-primary-foreground' : ''}`} onClick={() => toggleFollow(event.id)}>
-                    {followedEvents.has(event.id) ? "✅ Suivi" : "⭐ Suivre l'événement"}
+                    {followedEvents.has(event.id) ? t("event_following") : t("event_follow")}
                   </Button>
                   {event.registrationLink && (
                     <a href={event.registrationLink} target="_blank" rel="noreferrer" className="w-full">
-                      <Button variant="outline" className="w-full border-green-600/30 text-green-600 hover:bg-green-600/10">Billetterie Externe</Button>
+                      <Button variant="outline" className="w-full border-green-600/30 text-green-600 hover:bg-green-600/10">{t("btn_external_ticket")}</Button>
                     </a>
                   )}
                   <a href={getBookingUrl(event)} target="_blank" rel="noreferrer" className="w-full">
-                    <Button variant="outline" className="w-full">🏨 Voir Hôtels (Dates auto)</Button>
+                    <Button variant="outline" className="w-full">{t("btn_hotels")}</Button>
                   </a>
                 </div>
               </div>
