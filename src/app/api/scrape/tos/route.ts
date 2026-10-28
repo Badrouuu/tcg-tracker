@@ -117,8 +117,11 @@ export async function GET(req: Request) {
           extractedTickets = parseWeezevent(html, text);
         } else {
           // Heuristique générique pour les autres billetteries
+          // Ne marquer "Sold Out" que si la billetterie est DÉJÀ ouverte
+          const isOpeningInFuture = event.registrationOpeningDate && new Date(event.registrationOpeningDate).getTime() > Date.now();
           const lower = text.toLowerCase();
-          if (lower.includes('sold out') || lower.includes('complet') || lower.includes('épuisé')) {
+          
+          if (!isOpeningInFuture && (lower.includes('sold out') || lower.includes('complet') || lower.includes('épuisé'))) {
             extractedTickets.push({
               type: 'Inscription Tournoi',
               price: 'Tarif officiel',

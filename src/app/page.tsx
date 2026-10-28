@@ -456,17 +456,30 @@ export default function Home() {
                     <div className="mb-4 p-3 bg-card border rounded-lg shadow-sm">
                       <h4 className="text-sm font-bold flex items-center gap-2 mb-3 text-primary">🎟️ Billetterie Officielle</h4>
                       <div className="space-y-2">
-                        {event.tickets.map((t, idx) => (
-                          <div key={idx} className="flex justify-between items-center bg-muted/30 p-2 rounded-md border text-sm">
-                            <span className="font-medium truncate mr-2" title={t.type}>{t.type}</span>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="font-bold text-foreground/80">{t.price}</span>
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] uppercase font-bold tracking-wider ${t.status === 'Sold Out' ? 'bg-red-100 text-red-700 border border-red-200' : t.status === 'Available' ? 'bg-green-100 text-green-700 border border-green-200' : 'bg-gray-100 text-gray-700'}`}>
-                                {t.status}
-                              </span>
+                        {event.tickets.map((t, idx) => {
+                          const isOpeningSoon = event.registrationOpeningDate && new Date(event.registrationOpeningDate).getTime() > now;
+                          const displayStatus = isOpeningSoon ? "À venir" : t.status;
+                          const isSoldOut = !isOpeningSoon && t.status === 'Sold Out';
+                          const isAvailable = !isOpeningSoon && t.status === 'Available';
+
+                          return (
+                            <div key={idx} className="flex justify-between items-center bg-muted/30 p-2 rounded-md border text-sm">
+                              <span className="font-medium truncate mr-2" title={t.type}>{t.type}</span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-bold text-foreground/80">{t.price}</span>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] uppercase font-bold tracking-wider ${
+                                  isSoldOut 
+                                    ? 'bg-red-100 text-red-700 border border-red-200' 
+                                    : isAvailable 
+                                    ? 'bg-green-100 text-green-700 border border-green-200' 
+                                    : 'bg-amber-100 text-amber-700 border border-amber-200'
+                                }`}>
+                                  {displayStatus}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   )}
