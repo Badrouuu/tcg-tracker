@@ -54,6 +54,14 @@ export const translations: Translations = {
   },
   no_events_found: { fr: "Aucun événement trouvé.", en: "No events found.", es: "No se encontraron eventos." },
 
+  tz_selector_label: { fr: "Fuseau :", en: "Timezone:", es: "Zona horaria:" },
+  tz_user_mode: { fr: "🌍 Mon heure", en: "🌍 My local time", es: "🌍 Mi hora local" },
+  tz_venue_mode: { fr: "📍 Heure du tournoi", en: "📍 Tournament local time", es: "📍 Hora del torneo" },
+  tz_utc_mode: { fr: "🌐 Heure UTC", en: "🌐 UTC Time", es: "🌐 Hora UTC" },
+  tz_opens_at: { fr: "Ouverture :", en: "Opens:", es: "Abre:" },
+  tz_venue_equiv: { fr: "Heure sur place :", en: "Venue time:", es: "Hora del lugar:" },
+  tz_user_equiv: { fr: "Votre heure :", en: "Your time:", es: "Su hora:" },
+  
   // Event Cards
   event_over: { fr: "Terminé", en: "Ended", es: "Terminado" },
   event_followed: { fr: "⭐ Suivi", en: "⭐ Followed", es: "⭐ Seguido" },

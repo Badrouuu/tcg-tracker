@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import DynamicMap from "@/components/DynamicMap";
 import { toast } from "sonner";
 import { useTranslation } from "@/lib/translations";
+import { getUserTimezone, getEventTimezone, formatInTimezone } from "@/lib/timezone";
 
 interface TicketInfo {
   type: string;
@@ -51,7 +52,17 @@ interface Carpool {
   createdAt: string;
 }
 
-const Countdown = ({ targetDate }: { targetDate: string }) => {
+const Countdown = ({ 
+  targetDate, 
+  location = "", 
+  tzMode = "user", 
+  language = "fr" 
+}: { 
+  targetDate: string; 
+  location?: string; 
+  tzMode?: "user" | "venue" | "utc"; 
+  language?: string;
+}) => {
   const [timeLeft, setTimeLeft] = useState("");
 
   useEffect(() => {
@@ -61,7 +72,7 @@ const Countdown = ({ targetDate }: { targetDate: string }) => {
       const now = new Date().getTime();
       const distance = target - now;
       if (distance < 0) {
-        setTimeLeft("Inscriptions ouvertes !");
+        setTimeLeft(language === "en" ? "Ticket drop live!" : language === "es" ? "¡Inscripciones abiertas!" : "Inscriptions ouvertes !");
         return true;
       }
       const days = Math.floor(distance / (1000 * 60 * 60 * 24));
@@ -81,16 +92,58 @@ const Countdown = ({ targetDate }: { targetDate: string }) => {
       if (updateCountdown()) clearInterval(interval);
     }, 1000);
     return () => clearInterval(interval);
-  }, [targetDate]);
+  }, [targetDate, language]);
 
-  return <span className="font-mono font-bold text-red-600 animate-pulse">{timeLeft || "Calcul..."}</span>;
-}
+  const userTz = getUserTimezone();
+  const venueTz = getEventTimezone(location);
+
+  // Fuseau primaire selon l'option sélectionnée
+  const primaryTz = tzMode === "venue" ? venueTz : tzMode === "utc" ? "UTC" : userTz;
+  const primaryFormatted = formatInTimezone(targetDate, primaryTz, language);
+
+  // Fuseau secondaire pour comparaison (si différent)
+  const showSecondary = primaryTz !== venueTz && venueTz !== "UTC";
+  const venueFormatted = showSecondary ? formatInTimezone(targetDate, venueTz, language) : null;
+
+  return (
+    <div className="flex flex-col gap-2 mt-1">
+      <div className="flex items-center justify-between">
+        <span className="font-mono font-black text-red-600 dark:text-red-400 text-sm tracking-wide animate-pulse">
+          {timeLeft || "Calcul..."}
+        </span>
+      </div>
+
+      <div className="text-[11px] bg-red-100/60 dark:bg-red-950/60 p-2 rounded-md border border-red-200 dark:border-red-900/60 flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-1 font-semibold text-foreground/90">
+          <span className="capitalize truncate">
+            📅 {primaryFormatted.fullDate} à {primaryFormatted.timeStr}
+          </span>
+          <span className="px-1.5 py-0.5 text-[9px] bg-background/90 text-foreground font-mono rounded border shrink-0">
+            {primaryFormatted.tzAbbr}
+          </span>
+        </div>
+
+        {venueFormatted && (
+          <div className="text-[10px] text-muted-foreground flex items-center justify-between border-t border-red-200/40 dark:border-red-900/40 pt-1">
+            <span className="truncate">
+              📍 {language === "en" ? "Local venue time:" : language === "es" ? "Hora en el lugar:" : "Sur place :"} {venueFormatted.fullDate} à {venueFormatted.timeStr}
+            </span>
+            <span className="text-[9px] font-mono shrink-0 ml-1">
+              ({venueFormatted.tzAbbr})
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
 
 export default function Home() {
   const [events, setEvents] = useState<TCGEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedGame, setSelectedGame] = useState<string>("Tous");
-  const [sortBy, setSortBy] = useState<string>("date");
+  const [sortBy, setSortBy] = useState<string>("hot_tickets");
+  const [tzMode, setTzMode] = useState<"user" | "venue" | "utc">("user");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [userLocation, setUserLocation] = useState<{lat: number, lng: number} | null>(null);
   
@@ -118,7 +171,7 @@ export default function Home() {
   const [passengerPickup, setPassengerPickup] = useState<{lat: number, lng: number, address: string} | null>(null);
   const [passengerPickupText, setPassengerPickupText] = useState("");
 
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const GAMES = ["Tous", "One Piece", "Pokémon", "Riftbound"];
 
   useEffect(() => {
@@ -409,18 +462,32 @@ export default function Home() {
               </Button>
             ))}
           </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-center sm:justify-end">
-            <span className="text-sm text-muted-foreground font-medium hidden sm:inline-block">{t("sort_by")}</span>
-            <Select value={sortBy} onValueChange={(val: any) => setSortBy(val || "hot_tickets")}>
-              <SelectTrigger className="w-[200px]"><SelectValue placeholder={t("sort_by")} /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="hot_tickets">{t("sort_hot_tickets")}</SelectItem>
-                <SelectItem value="date">{t("sort_date")}</SelectItem>
-                <SelectItem value="distance">{t("sort_distance")}</SelectItem>
-                <SelectItem value="followed">{t("sort_followed")}</SelectItem>
-                <SelectItem value="not_followed">{t("sort_not_followed")}</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-center sm:justify-end">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground font-medium hidden md:inline-block">{t("tz_selector_label")}</span>
+              <Select value={tzMode} onValueChange={(val: any) => setTzMode(val || "user")}>
+                <SelectTrigger className="w-[155px] h-9 text-xs font-semibold bg-background"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="user">{t("tz_user_mode")}</SelectItem>
+                  <SelectItem value="venue">{t("tz_venue_mode")}</SelectItem>
+                  <SelectItem value="utc">{t("tz_utc_mode")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground font-medium hidden md:inline-block">{t("sort_by")}</span>
+              <Select value={sortBy} onValueChange={(val: any) => setSortBy(val || "hot_tickets")}>
+                <SelectTrigger className="w-[185px] h-9 text-xs font-semibold bg-background"><SelectValue placeholder={t("sort_by")} /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="hot_tickets">{t("sort_hot_tickets")}</SelectItem>
+                  <SelectItem value="date">{t("sort_date")}</SelectItem>
+                  <SelectItem value="distance">{t("sort_distance")}</SelectItem>
+                  <SelectItem value="followed">{t("sort_followed")}</SelectItem>
+                  <SelectItem value="not_followed">{t("sort_not_followed")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
       </section>
@@ -463,8 +530,13 @@ export default function Home() {
                   <h3 className="text-lg font-bold mb-2 leading-tight">{event.name}</h3>
 
                   <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 rounded-md">
-                    <p className="text-xs font-bold text-red-700 dark:text-red-400 uppercase mb-1">🚨 Ouverture dans</p>
-                    <Countdown targetDate={event.registrationOpeningDate!} />
+                    <p className="text-xs font-bold text-red-700 dark:text-red-400 uppercase mb-1">🚨 {t("tickets_open_in")}</p>
+                    <Countdown 
+                      targetDate={event.registrationOpeningDate!} 
+                      location={event.location}
+                      tzMode={tzMode}
+                      language={language}
+                    />
                   </div>
 
                   <p className="text-sm text-muted-foreground flex items-center gap-2 mb-1">📅 {event.date}</p>
@@ -518,8 +590,13 @@ export default function Home() {
 
                   {event.registrationOpeningDate && new Date(event.registrationOpeningDate).getTime() > now && (
                     <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 rounded-md">
-                      <p className="text-xs font-bold text-red-700 dark:text-red-400 uppercase mb-1">🚨 Ouverture Billetterie dans</p>
-                      <Countdown targetDate={event.registrationOpeningDate} />
+                      <p className="text-xs font-bold text-red-700 dark:text-red-400 uppercase mb-1">🚨 {t("tickets_open_in")}</p>
+                      <Countdown 
+                        targetDate={event.registrationOpeningDate} 
+                        location={event.location}
+                        tzMode={tzMode}
+                        language={language}
+                      />
                     </div>
                   )}
 
