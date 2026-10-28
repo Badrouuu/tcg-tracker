@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import { db } from '@/lib/firebase';
-import { collection, addDoc, getDocs, query, where } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, where, updateDoc } from 'firebase/firestore';
 import * as chrono from 'chrono-node';
 
 // L'URL du site qui référence les gros tournois Riftbound (à définir par l'utilisateur)
@@ -49,7 +49,7 @@ export async function GET(req: Request) {
         date: '12 Février 2027',
         location: 'Philadelphia, États-Unis',
         organizer: 'Riot Games',
-        registrationLink: 'https://riftbound.com/events/philadelphia-2027', // Lien générique en attendant l'ouverture
+        registrationLink: 'https://playriftbound.com/events',
         timestamp: new Date('2027-02-12T08:00:00Z').getTime(),
         lat: 39.9526,
         lng: -75.1652,
@@ -61,7 +61,7 @@ export async function GET(req: Request) {
         date: '26 Février 2027',
         location: 'Madrid, Espagne',
         organizer: 'Riot Games',
-        registrationLink: 'https://riftbound.com/events/madrid-2027',
+        registrationLink: 'https://playriftbound.com/events',
         timestamp: new Date('2027-02-26T08:00:00Z').getTime(),
         lat: 40.4168,
         lng: -3.7038,
@@ -73,7 +73,7 @@ export async function GET(req: Request) {
         date: '26 Mars 2027',
         location: 'Dallas, États-Unis',
         organizer: 'Riot Games',
-        registrationLink: 'https://riftbound.com/events/dallas-2027',
+        registrationLink: 'https://playriftbound.com/events',
         timestamp: new Date('2027-03-26T08:00:00Z').getTime(),
         lat: 32.7767,
         lng: -96.7970,
@@ -85,12 +85,19 @@ export async function GET(req: Request) {
     const added: string[] = [];
 
     for (const eventData of scrapedEvents) {
-      const q = query(eventsRef, where('registrationLink', '==', eventData.registrationLink));
+      const q = query(eventsRef, where('name', '==', eventData.name));
       const snap = await getDocs(q);
 
       if (snap.empty) {
         await addDoc(eventsRef, eventData);
         added.push(eventData.name);
+      } else {
+        // Mettre à jour le lien vers la nouvelle plateforme officielle
+        const docRef = snap.docs[0].ref;
+        await updateDoc(docRef, {
+          registrationLink: eventData.registrationLink,
+          scrapedAt: new Date().toISOString()
+        });
       }
     }
 
