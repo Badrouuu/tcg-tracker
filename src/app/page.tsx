@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import DynamicMap from "@/components/DynamicMap";
+import { toast } from "sonner";
 
 interface TicketInfo {
   type: string;
@@ -218,22 +219,24 @@ export default function Home() {
   }, [sortBy]);
 
   const toggleFollow = async (eventId: string) => {
-    if (!user) return alert("Tu dois être connecté pour suivre un événement.");
+    if (!user) return toast.error("Tu dois être connecté pour suivre un événement.");
     const ref = doc(db, `users/${user.uid}/followed_events`, eventId);
     if (followedEvents.has(eventId)) {
       await deleteDoc(ref);
+      toast.info("Événement retiré de tes favoris.");
     } else {
       await setDoc(ref, { eventId, addedAt: new Date().toISOString() });
+      toast.success("Événement suivi ! Tu recevras les alertes billetterie.");
     }
   };
 
   const openCarpoolModal = async (eventId: string) => {
-    if (!user) return alert("Connecte-toi pour proposer un trajet.");
-    if (!followedEvents.has(eventId)) return alert("Tu dois d'abord suivre cet événement (clique sur ⭐ Suivre) avant de proposer un trajet !");
+    if (!user) return toast.error("Connecte-toi pour proposer un trajet.");
+    if (!followedEvents.has(eventId)) return toast.warning("Tu dois d'abord suivre cet événement (clique sur ⭐ Suivre) avant de proposer un trajet !");
     
     const uDoc = await getDoc(doc(db, "users", user.uid));
     if (!uDoc.exists() || !uDoc.data().hasCar) {
-      return alert("Va dans 'Mon Profil' et coche 'Je suis véhiculé(e)' pour pouvoir proposer un trajet.");
+      return toast.warning("Va dans 'Mon Profil' et coche 'Je suis véhiculé(e)' pour pouvoir proposer un trajet.");
     }
     setCpFromCity(uDoc.data().city || "");
     setCpDepDate("");
@@ -266,17 +269,18 @@ export default function Home() {
         returnDate: cpRetDate,
         createdAt: new Date().toISOString()
       });
+      toast.success("Trajet publié avec succès !");
       setCarpoolFormOpen(false);
     } catch (err) {
-      alert("Erreur lors de la proposition du trajet.");
+      toast.error("Erreur lors de la proposition du trajet.");
     } finally {
       setCpSubmitting(false);
     }
   };
 
   const applyToCarpool = async (cp: Carpool) => {
-    if (!user) return alert("Connecte-toi pour demander une place.");
-    if (!followedEvents.has(cp.eventId)) return alert("Tu dois d'abord suivre cet événement (clique sur ⭐ Suivre) avant de demander une place !");
+    if (!user) return toast.error("Connecte-toi pour demander une place.");
+    if (!followedEvents.has(cp.eventId)) return toast.warning("Tu dois d'abord suivre cet événement (clique sur ⭐ Suivre) avant de demander une place !");
     setSelectedCarpoolForApp(cp);
     setPassengerPickup(null);
     setPassengerPickupText("");
@@ -297,10 +301,10 @@ export default function Home() {
         appliedAt: new Date().toISOString(),
         pickupRequest: passengerPickup || passengerPickupText
       });
-      alert("Demande envoyée au conducteur ! Tu peux la suivre dans 'Mes Trajets'.");
+      toast.success("Demande envoyée au conducteur ! Tu peux la suivre dans 'Mes Trajets'.");
       setPassengerAppModalOpen(false);
     } catch(e) {
-      alert("Erreur lors de la demande");
+      toast.error("Erreur lors de l'envoi de la demande.");
     }
   };
 
@@ -561,14 +565,18 @@ export default function Home() {
               }} />
               <div className="mt-2 border rounded-md p-1 bg-muted/20">
                 <DynamicMap 
-                  center={cpExactLocation || {lat: 48.8566, lng: 2.3522}} 
+                  center={cpExactLocation || (selectedEventId ? { lat: events.find(e => e.id === selectedEventId)?.lat || 48.8566, lng: events.find(e => e.id === selectedEventId)?.lng || 2.3522 } : {lat: 48.8566, lng: 2.3522})} 
                   selectedPoint={cpExactLocation}
+                  destinationPoint={(() => {
+                    const ev = events.find(e => e.id === selectedEventId);
+                    return ev?.lat && ev?.lng ? { lat: ev.lat, lng: ev.lng } : null;
+                  })()}
                   onPointSelected={(pt, addr) => {
                     setCpExactLocation({ ...pt, address: addr });
                     setCpFromCity(addr);
                   }}
                 />
-                <p className="text-xs text-muted-foreground mt-1 text-center">Clique sur la carte pour définir ton point de départ précis.</p>
+                <p className="text-xs text-muted-foreground mt-1 text-center">Clique sur la carte pour définir ton point de départ précis. L'itinéraire vers le tournoi se tracera automatiquement !</p>
               </div>
             </div>
 

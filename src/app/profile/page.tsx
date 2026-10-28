@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { toast } from "sonner";
 
 export default function ProfilePage() {
   const [user, setUser] = useState<User | null>(null);
@@ -55,10 +56,10 @@ export default function ProfilePage() {
         pseudo: pseudo || "Joueur" // On s'assure d'avoir un pseudo
       }, { merge: true });
       
-      alert("Profil mis à jour avec succès !");
+      toast.success("Profil mis à jour avec succès !");
     } catch (err) {
       console.error(err);
-      alert("Erreur lors de la sauvegarde.");
+      toast.error("Erreur lors de la sauvegarde du profil.");
     } finally {
       setSaving(false);
     }
@@ -157,10 +158,10 @@ export default function ProfilePage() {
                   if (data.url) {
                     window.location.href = data.url;
                   } else {
-                    alert(`Erreur API: ${data.error || "Impossible de créer le lien."}`);
+                    toast.error(`Erreur Stripe: ${data.error || "Impossible de créer le lien."}`);
                   }
                 } catch (e: any) {
-                  alert(`Erreur réseau: ${e.message}`);
+                  toast.error(`Erreur réseau: ${e.message}`);
                 }
               }}
             >

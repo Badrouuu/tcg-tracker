@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
+import { toast } from "sonner";
 
 interface Carpool {
   id: string;
@@ -141,11 +142,21 @@ export default function MyTripsPage() {
   };
 
   const cancelApplication = async (appId: string) => {
-    if (!confirm("Veux-tu vraiment annuler ta demande ?")) return;
+    if (!confirm("Veux-tu vraiment annuler cette réservation ? (Si tu as payé, tu seras automatiquement remboursé)")) return;
     try {
-      await deleteDoc(doc(db, "carpool_applications", appId));
+      const res = await fetch("/api/stripe/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ applicationId: appId, reason: "Annulation par le passager", cancelledBy: "passenger" })
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Réservation annulée et remboursée avec succès.");
+      } else {
+        toast.error(`Erreur: ${data.error || "Impossible d'annuler"}`);
+      }
     } catch (e) {
-      alert("Erreur lors de l'annulation.");
+      toast.error("Erreur réseau lors de l'annulation.");
     }
   };
 
@@ -195,8 +206,9 @@ export default function MyTripsPage() {
       
       setNegoOpen(false);
       setNegoPrice("");
+      toast.success("Proposition de prix envoyée au conducteur !");
     } catch(e) {
-      alert("Erreur lors de la négociation.");
+      toast.error("Erreur lors de la négociation.");
     }
   };
 
@@ -217,6 +229,7 @@ export default function MyTripsPage() {
           isSystem: true,
           createdAt: new Date().toISOString()
         });
+        toast.success(`Offre de ${price}€ acceptée !`);
       } else {
         await updateDoc(doc(db, "carpool_applications", appId), {
           negotiatedPrice: null
@@ -229,9 +242,10 @@ export default function MyTripsPage() {
           isSystem: true,
           createdAt: new Date().toISOString()
         });
+        toast.info("Contre-offre refusée.");
       }
     } catch(e) {
-      alert("Erreur lors de la réponse à la négociation.");
+      toast.error("Erreur lors de la réponse à la négociation.");
     }
   };
 
@@ -376,9 +390,9 @@ export default function MyTripsPage() {
                               });
                               const data = await res.json();
                               if (data.url) window.location.href = data.url;
-                              else alert(`Erreur: ${data.error || 'Erreur Stripe'}`);
+                              else toast.error(`Erreur: ${data.error || 'Erreur Stripe'}`);
                             } catch(e) {
-                              alert("Erreur réseau");
+                              toast.error("Erreur réseau lors de la redirection vers Stripe");
                             }
                           }}
                         >
@@ -394,8 +408,10 @@ export default function MyTripsPage() {
                         }}>⭐ Noter le conducteur</Button>
                       )}
                       
-                      {app.status === "pending" && (
-                        <Button size="sm" variant="outline" className="text-red-500 hover:text-red-600" onClick={() => cancelApplication(app.id)}>Annuler</Button>
+                      {(app.status === "pending" || app.status === "accepted" || app.status === "paid") && (
+                        <Button size="sm" variant="outline" className="text-red-500 hover:text-red-600 border-red-200" onClick={() => cancelApplication(app.id)}>
+                          Annuler {app.status === "paid" ? "et me faire rembourser" : ""}
+                        </Button>
                       )}
                     </div>
                   </CardContent>
@@ -517,10 +533,10 @@ export default function MyTripsPage() {
                   comment: reviewComment,
                   createdAt: new Date().toISOString()
                 });
-                alert("Avis envoyé avec succès !");
+                toast.success("Avis envoyé avec succès ! Merci pour la communauté.");
                 setReviewOpen(false);
               } catch (e) {
-                alert("Erreur lors de l'envoi de l'avis.");
+                toast.error("Erreur lors de l'envoi de l'avis.");
               }
             }}>
               Envoyer l'avis
