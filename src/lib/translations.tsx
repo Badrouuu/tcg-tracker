@@ -14,84 +14,82 @@ interface Translations {
 
 export const translations: Translations = {
   // Navigation & Header
-  nav_events: { fr: "Événements", en: "Tournaments", es: "Torneos" },
-  nav_my_events: { fr: "Mes Favoris", en: "My Favorites", es: "Mis Favoritos" },
-  nav_my_trips: { fr: "Mes Trajets", en: "My Trips", es: "Mis Viajes" },
-  nav_friends: { fr: "Amis", en: "Friends", es: "Amigos" },
-  nav_profile: { fr: "Mon Profil", en: "My Profile", es: "Mi Perfil" },
-  nav_login: { fr: "Connexion", en: "Sign In", es: "Iniciar Sesión" },
-  nav_logout: { fr: "Déconnexion", en: "Sign Out", es: "Cerrar Sesión" },
+  nav_events: { fr: "Tournois", en: "Tournaments", es: "Torneos" },
+  nav_discord: { fr: "Alertes Discord", en: "Discord Alerts", es: "Alertas Discord" },
 
-  // Home Hero & Search
-  hero_title: { fr: "Calendrier Compétitif TCG", en: "Competitive TCG Calendar", es: "Calendario Competitivo TCG" },
-  hero_subtitle: { 
-    fr: "Trouve tes tournois majeurs, surveille l'ouverture des billetteries et partage tes trajets entre joueurs.", 
-    en: "Track major tournaments, watch ticket drops and share carpools with other players.", 
-    es: "Encuentra torneos importantes, vigila la venta de entradas y comparte viajes con otros jugadores." 
+  // Hero & Search
+  hero_title: {
+    fr: "Ne rate plus aucune inscription Regional.",
+    en: "Never miss a Regional registration again.",
+    es: "No te pierdas ninguna inscripción Regional.",
   },
-  search_placeholder: { 
-    fr: "Rechercher une ville, un tournoi, un organisateur...", 
-    en: "Search by city, tournament, organizer...", 
-    es: "Buscar por ciudad, torneo, organizador..." 
+  hero_subtitle: {
+    fr: "Suis les dates d'ouverture des billetteries One Piece, Pokémon et Riftbound avec comptes à rebours, fuseaux horaires et rappels Discord automatiques.",
+    en: "Track One Piece, Pokémon and Riftbound ticket drops with live countdowns, timezone conversion and automatic Discord reminders.",
+    es: "Sigue las fechas de venta de entradas de One Piece, Pokémon y Riftbound con cuenta regresiva, zonas horarias y recordatorios en Discord.",
+  },
+  search_placeholder: {
+    fr: "Rechercher une ville, un tournoi, un organisateur...",
+    en: "Search by city, tournament, organizer...",
+    es: "Buscar por ciudad, torneo, organizador...",
   },
   filter_all: { fr: "Tous", en: "All", es: "Todos" },
   sort_by: { fr: "Trier par :", en: "Sort by:", es: "Ordenar por:" },
   sort_hot_tickets: { fr: "🚨 Billetteries Imminentes", en: "🚨 Opening Soon First", es: "🚨 Apertura Inminente" },
   sort_date: { fr: "📅 Date (Prochains)", en: "📅 Date (Upcoming)", es: "📅 Fecha (Próximos)" },
-  sort_distance: { fr: "📍 Proximité (Distance)", en: "📍 Distance (Nearest)", es: "📍 Distancia (Cercanos)" },
-  sort_followed: { fr: "⭐ Suivis uniquement", en: "⭐ Favorites only", es: "⭐ Solo seguidos" },
-  sort_not_followed: { fr: "❌ Non suivis", en: "❌ Not followed", es: "❌ No seguidos" },
-  hot_section_title: { fr: "🚨 Billetteries Ouvrant Très Bientôt", en: "🚨 Ticket Sales Opening Soon", es: "🚨 Entradas a la venta próximamente" },
-  hot_section_desc: { 
-    fr: "Ces tournois ouvrent leurs inscriptions dans les prochains jours. Prépare-toi à cliquer !", 
-    en: "These tournaments open registrations in the coming days. Get ready to click!", 
-    es: "Estos torneos abren inscripciones en los próximos días. ¡Prepárate!" 
-  },
-  sync_notice: { 
-    fr: "Les tournois et l'état des billetteries sont synchronisés automatiquement chaque nuit.", 
-    en: "Tournaments and ticket availability are automatically synchronized every night.", 
-    es: "Los torneos y la disponibilidad de entradas se sincronizan automáticamente cada noche." 
-  },
-  no_events_found: { fr: "Aucun événement trouvé.", en: "No events found.", es: "No se encontraron eventos." },
 
+  // Timezone
   tz_selector_label: { fr: "Fuseau :", en: "Timezone:", es: "Zona horaria:" },
   tz_user_mode: { fr: "🌍 Mon heure", en: "🌍 My local time", es: "🌍 Mi hora local" },
   tz_venue_mode: { fr: "📍 Heure du tournoi", en: "📍 Tournament local time", es: "📍 Hora del torneo" },
   tz_utc_mode: { fr: "🌐 Heure UTC", en: "🌐 UTC Time", es: "🌐 Hora UTC" },
-  tz_opens_at: { fr: "Ouverture :", en: "Opens:", es: "Abre:" },
-  tz_venue_equiv: { fr: "Heure sur place :", en: "Venue time:", es: "Hora del lugar:" },
-  tz_user_equiv: { fr: "Votre heure :", en: "Your time:", es: "Su hora:" },
-  
+
+  // Hot section & Sync
+  hot_section_title: {
+    fr: "🚨 Billetteries Ouvrant Très Bientôt",
+    en: "🚨 Ticket Sales Opening Soon",
+    es: "🚨 Entradas a la venta próximamente",
+  },
+  hot_section_desc: {
+    fr: "Ces tournois ouvrent leurs inscriptions prochainement. Prépare ton compte Bandai TCG+ / billetterie !",
+    en: "These tournaments open registrations soon. Get your Bandai TCG+ / ticketing tab ready!",
+    es: "Estos torneos abren inscripciones pronto. ¡Prepara tu cuenta de Bandai TCG+!",
+  },
+  sync_notice: {
+    fr: "Synchronisation automatique des tournois, billetteries et rappels Discord (J-3, J-1, H-1, Ouverture).",
+    en: "Automatic tournament sync, ticket tracking and Discord reminders (3d, 24h, 1h, Live).",
+    es: "Sincronización automática de torneos, entradas y recordatorios de Discord (3d, 24h, 1h, Apertura).",
+  },
+  no_events_found: { fr: "Aucun événement trouvé.", en: "No events found.", es: "No se encontraron eventos." },
+  show_past_events: { fr: "Afficher les tournois passés", en: "Show past tournaments", es: "Mostrar torneos pasados" },
+
   // Event Cards
   event_over: { fr: "Terminé", en: "Ended", es: "Terminado" },
-  event_followed: { fr: "⭐ Suivi", en: "⭐ Followed", es: "⭐ Seguido" },
-  event_follow: { fr: "⭐ Suivre l'événement", en: "⭐ Follow event", es: "⭐ Seguir evento" },
-  event_following: { fr: "✅ Suivi", en: "✅ Following", es: "✅ Siguiendo" },
-  tickets_open_in: { fr: "🚨 Ouverture Billetterie dans", en: "🚨 Ticket Sale starts in", es: "🚨 Venta de entradas en" },
-  ticket_status_available: { fr: "Places Disponibles", en: "Tickets Available", es: "Entradas Disponibles" },
-  ticket_status_soldout: { fr: "Complet / Sold Out", en: "Sold Out", es: "Agotado" },
-  btn_external_ticket: { fr: "Billetterie Externe", en: "Ticket Website", es: "Sitio de Entradas" },
-  btn_hotels: { fr: "🏨 Voir Hôtels (Dates auto)", en: "🏨 View Hotels (Auto dates)", es: "🏨 Ver Hoteles (Fechas auto)" },
-  btn_offer_carpool: { fr: "🚗 Proposer un trajet", en: "🚗 Offer a ride", es: "🚗 Publicar viaje" },
-  btn_request_seat: { fr: "🙋‍♂️ Demander une place", en: "🙋‍♂️ Request a seat", es: "🙋‍♂️ Solicitar plaza" },
+  tickets_open_in: { fr: "Ouverture Billetterie dans", en: "Ticket Sale starts in", es: "Venta de entradas en" },
+  official_tickets: { fr: "🎟️ Billetterie Officielle", en: "🎟️ Official Ticketing", es: "🎟️ Entradas Oficiales" },
+  status_upcoming: { fr: "À venir", en: "Upcoming", es: "Próximamente" },
+  btn_external_ticket: { fr: "Accéder à la billetterie", en: "Open Ticket Page", es: "Ir a las entradas" },
+  btn_hotels: { fr: "🏨 Hôtels (Dates auto)", en: "🏨 Hotels (Auto dates)", es: "🏨 Hoteles (Fechas auto)" },
 
-  // Carpool details
-  carpools_available: { fr: "Covoiturages disponibles", en: "Available carpools", es: "Viajes compartidos disponibles" },
-  seats_left: { fr: "place(s) dispo", en: "seat(s) left", es: "plaza(s) disponible(s)" },
-  departure_label: { fr: "Départ", en: "Departure", es: "Salida" },
-  price_per_seat: { fr: "par place", en: "per seat", es: "por plaza" },
-
-  // Footer & Legal
-  footer_text: { 
-    fr: "Bâti pour les joueurs compétitifs. Les données proviennent des annonces officielles.", 
-    en: "Built for competitive card players. Data retrieved from official announcements.", 
-    es: "Creado para jugadores competitivos. Datos obtenidos de anuncios oficiales." 
+  // Discord Section
+  discord_title: {
+    fr: "🤖 Rappels Automatiques Discord (One Piece Regionals)",
+    en: "🤖 Automatic Discord Reminders (One Piece Regionals)",
+    es: "🤖 Recordatorios Automáticos en Discord (One Piece Regionals)",
   },
-  footer_terms: { fr: "CGU & Mentions Légales", en: "Terms & Legal Notice", es: "Términos y Aviso Legal" },
+  discord_desc: {
+    fr: "Connecte le salon Discord de ta team pour recevoir automatiquement les alertes avant l'ouverture des inscriptions, avec heure locale convertie automatiquement pour chaque joueur.",
+    en: "Connect your team's Discord channel to automatically receive alerts before registrations open, with native local timezone conversion for every player.",
+    es: "Conecta el canal de Discord de tu equipo para recibir alertas automáticas antes de la apertura de inscripciones, con hora local automática para cada jugador.",
+  },
 
-  // Messages & Toasts
-  toast_logged_out: { fr: "Déconnexion réussie.", en: "Successfully signed out.", es: "Sesión cerrada correctamente." },
-  toast_login_required: { fr: "Tu dois être connecté pour cette action.", en: "Sign-in required for this action.", es: "Debes iniciar sesión para esta acción." }
+  // Footer
+  footer_text: {
+    fr: "Bâti pour les joueurs compétitifs. Les données proviennent des annonces officielles.",
+    en: "Built for competitive card players. Data retrieved from official announcements.",
+    es: "Creado para jugadores competitivos. Datos obtenidos de anuncios oficiales.",
+  },
+  footer_terms: { fr: "Mentions Légales", en: "Legal Notice", es: "Aviso Legal" },
 };
 
 interface LanguageContextType {
@@ -110,7 +108,6 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("fr");
 
   useEffect(() => {
-    // 1. Lire depuis localStorage ou détecter la langue du navigateur
     const saved = localStorage.getItem("tcg_language") as Language | null;
     if (saved && (saved === "fr" || saved === "en" || saved === "es")) {
       setLanguageState(saved);

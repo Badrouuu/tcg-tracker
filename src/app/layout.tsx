@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -43,7 +42,7 @@ export default function RootLayout({
               </p>
               <div className="flex gap-4 text-xs text-muted-foreground">
                 <Link href="/terms" className="hover:underline hover:text-foreground">
-                  CGU & Mentions Légales
+                  Mentions Légales
                 </Link>
               </div>
             </div>

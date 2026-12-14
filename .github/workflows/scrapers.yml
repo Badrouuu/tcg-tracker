@@ -1,12 +1,14 @@
-name: Automatisations TCG Tracker (Scrapers)
+name: Automatisations TCG Tracker (Scrapers & Alertes Discord)
 
 on:
   schedule:
-    # Le Découvreur (Bandai) tourne tous les jours à 02:00 du matin (Heure UTC)
+    # 1. Le Découvreur (Bandai One Piece, Pokémon, Riftbound) : tous les jours à 02:00 UTC
     - cron: '0 2 * * *'
-    # Le Veilleur (Billetteries) tourne tous les jours à 08:00, 12:00 et 18:00 (Heure UTC)
-    - cron: '0 8,12,18 * * *'
-  
+    # 2. Le Veilleur (Billetteries & dates d'ouverture) : 4 fois par jour (06h, 10h, 14h, 18h UTC)
+    - cron: '0 6,10,14,18 * * *'
+    # 3. Alertes & Rappels Discord (J-3, J-1, H-1, Ouverture) : toutes les 30 minutes
+    - cron: '*/30 * * * *'
+
   # Permet de lancer le script manuellement depuis l'interface GitHub
   workflow_dispatch:
 
@@ -14,24 +16,38 @@ jobs:
   run-scrapers:
     runs-on: ubuntu-latest
     steps:
+      - name: Vérifier que SITE_URL est configuré
+        run: |
+          if [ -z "${{ secrets.SITE_URL }}" ]; then
+            echo "Erreur: Le secret SITE_URL n'est pas configuré dans GitHub Actions."
+            exit 1
+          fi
+
       - name: Lancer le Découvreur (Nouveaux Tournois)
         if: github.event.schedule == '0 2 * * *' || github.event_name == 'workflow_dispatch'
         run: |
-          echo "Lancement de la recherche de nouveaux tournois Bandai (One Piece)..."
-          curl -X GET "${{ secrets.SITE_URL }}/api/scrape/bandai" \
+          echo "Scraping Bandai (One Piece Regionals EN + FR)..."
+          curl -fsS -X GET "${{ secrets.SITE_URL }}/api/scrape/bandai" \
                -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
-               
-          echo "Lancement de la recherche LimitlessTCG (Pokémon)..."
-          curl -X GET "${{ secrets.SITE_URL }}/api/scrape/pokemon" \
+
+          echo "Scraping LimitlessTCG (Pokémon)..."
+          curl -fsS -X GET "${{ secrets.SITE_URL }}/api/scrape/pokemon" \
                -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
-               
-          echo "Lancement de la recherche Riftbound..."
-          curl -X GET "${{ secrets.SITE_URL }}/api/scrape/riftbound" \
+
+          echo "Mise à jour Riftbound..."
+          curl -fsS -X GET "${{ secrets.SITE_URL }}/api/scrape/riftbound" \
                -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
-               
-      - name: Lancer le Veilleur (Billetteries OPE, Weezevent)
-        if: github.event.schedule == '0 8,12,18 * * *' || github.event_name == 'workflow_dispatch'
+
+      - name: Lancer le Veilleur (Billetteries & Dates d'ouverture)
+        if: github.event.schedule == '0 6,10,14,18 * * *' || github.event_name == 'workflow_dispatch'
         run: |
-          echo "Lancement de l'actualisation des places et prix de billets..."
-          curl -X GET "${{ secrets.SITE_URL }}/api/scrape/tos" \
+          echo "Vérification des billetteries et dates d'ouverture..."
+          curl -fsS -X GET "${{ secrets.SITE_URL }}/api/scrape/tos" \
+               -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+
+      - name: Envoyer les Alertes & Rappels Discord (J-3, J-1, H-1, Ouverture)
+        if: github.event.schedule == '*/30 * * * *' || github.event_name == 'workflow_dispatch'
+        run: |
+          echo "Vérification des rappels Discord à envoyer..."
+          curl -fsS -X GET "${{ secrets.SITE_URL }}/api/alerts/discord" \
                -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
