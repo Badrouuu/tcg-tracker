@@ -120,7 +120,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: true, message: 'Message de test envoyé sur Discord !' });
     }
 
-    // Filtrage des jeux à notifier (par défaut : One Piece pour la team TCG)
+    // Filtrage des jeux et régions à notifier (par défaut : One Piece + Europe pour la team TCG)
     const allowedGamesParam = searchParams.get('games') || process.env.DISCORD_ALERT_GAMES || 'One Piece';
     const allowedGames =
       allowedGamesParam.toLowerCase() === 'all'
@@ -128,6 +128,15 @@ export async function GET(req: Request) {
         : allowedGamesParam
             .split(',')
             .map((g) => g.trim().toLowerCase())
+            .filter(Boolean);
+
+    const allowedRegionsParam = searchParams.get('regions') || process.env.DISCORD_ALERT_REGIONS || 'Europe';
+    const allowedRegions =
+      allowedRegionsParam.toLowerCase() === 'all'
+        ? null
+        : allowedRegionsParam
+            .split(',')
+            .map((r) => r.trim().toLowerCase())
             .filter(Boolean);
 
     const eventsSnap = await getDocs(collection(db, 'events'));
@@ -143,6 +152,10 @@ export async function GET(req: Request) {
       // Filtrer par jeu
       const eventGame = (event.game || '').toLowerCase();
       if (allowedGames && !allowedGames.includes(eventGame)) continue;
+
+      // Filtrer par région (si l'événement possède une région définie)
+      const eventRegion = (event.region || '').toLowerCase();
+      if (allowedRegions && eventRegion && !allowedRegions.includes(eventRegion)) continue;
 
       const sentReminders: string[] = Array.isArray(event.sentReminders) ? event.sentReminders : [];
       const stagesToSend: ReminderStage[] = [];

@@ -4,65 +4,60 @@ import * as chrono from 'chrono-node';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, getDocs, query, where, updateDoc } from 'firebase/firestore';
 
-const BANDAI_SOURCES = [
-  { url: 'https://en.onepiece-cardgame.com/events/', base: 'https://en.onepiece-cardgame.com', lang: 'en' as const },
-  { url: 'https://fr.onepiece-cardgame.com/events/', base: 'https://fr.onepiece-cardgame.com', lang: 'fr' as const },
-];
+const BANDAI_EN_URL = 'https://en.onepiece-cardgame.com/events/';
+const BANDAI_EN_BASE = 'https://en.onepiece-cardgame.com';
 
-const PRIORITY_KEYWORDS = ['regional', 'championship', 'finals', 'fest', 'treasure', 'offline', 'lcq', 'qualifier'];
+const TARGET_PAGE_KEYWORDS = ['regional', 'finals', 'lcq', 'bcgfest', 'treasure-cup'];
+const EXCLUDE_PAGE_KEYWORDS = ['side', 'store', 'pirates-party', 'list_end', 'official-shop', 'season_1', 'season1'];
 
-// Événements officiels confirmés (filet de sécurité si Bandai bloque les IPs cloud ou change de structure HTML)
-const CONFIRMED_ONE_PIECE_EVENTS = [
-  {
-    game: 'One Piece',
-    name: 'ONE PIECE CARD GAME Europe Finals Season 2 (Bandai Card Games Fest 26–27)',
-    date: '16–17 janvier 2027',
-    location: 'London (ExCeL), Royaume-Uni',
-    organizer: 'Bandai / Organized Play Events',
-    registrationLink: 'https://en.onepiece-cardgame.com/events/',
-    sourcePage: 'https://en.onepiece-cardgame.com/events/',
-    status: 'upcoming',
-    timestamp: new Date('2027-01-16T08:00:00Z').getTime(),
-  },
-  {
-    game: 'One Piece',
-    name: 'ONE PIECE CARD GAME Last Chance Qualifier (LCQ) – London',
-    date: '15 janvier 2027',
-    location: 'London (ExCeL), Royaume-Uni',
-    organizer: 'Bandai / Organized Play Events',
-    registrationLink: 'https://en.onepiece-cardgame.com/events/#lcq-london-2027',
-    sourcePage: 'https://en.onepiece-cardgame.com/events/',
-    status: 'upcoming',
-    timestamp: new Date('2027-01-15T08:00:00Z').getTime(),
-  },
-];
+const REGIONS = ['Europe', 'North America', 'Latin America', 'Oceania'] as const;
+type Region = (typeof REGIONS)[number] | 'International';
 
-function extractOpeningDate(text: string): string | null {
-  const cleanText = text.replace(/\s+/g, ' ');
-  const sentences = cleanText.match(/[^.!?]+[.!?]+/g) || [cleanText];
+function detectRegion(text: string): Region | null {
+  const t = text.toLowerCase();
+  if (t.includes('europe')) return 'Europe';
+  if (t.includes('north america')) return 'North America';
+  if (t.includes('latin america')) return 'Latin America';
+  if (t.includes('oceania')) return 'Oceania';
+  return null;
+}
 
-  for (const sentence of sentences) {
-    const lower = sentence.toLowerCase();
-    if (
-      lower.includes('registration') ||
-      lower.includes('tickets on sale') ||
-      lower.includes('ticket sales') ||
-      lower.includes('sign-up') ||
-      lower.includes('inscription') ||
-      lower.includes('ouverture')
-    ) {
-      const resultsEn = chrono.en.parse(sentence);
-      const resultsFr = chrono.fr.parse(sentence);
-      const results = resultsEn.length > 0 ? resultsEn : resultsFr;
-      if (results.length > 0) {
-        const parsed = results[0].start.date();
-        if (!isNaN(parsed.getTime()) && parsed.getTime() > Date.now()) {
-          return parsed.toISOString();
-        }
+/**
+ * Extrait les dates d'ouverture par région depuis la section "Application Period"
+ * Exemple Bandai :
+ *   ■Europe: Starts October 25th, 2026 9:00am GMT/ 10:00am CET →Invited Players Only
+ */
+function extractApplicationPeriodByRegion(bodyText: string): Partial<Record<Region, { openingDate?: string; rawNote: string }>> {
+  const result: Partial<Record<Region, { openingDate?: string; rawNote: string }>> = {};
+
+  // Cherche les blocs commençant par ■Region:
+  const regex = /■\s*(North America|Europe|Latin America|Oceania)\s*:\s*([^■]+)/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(bodyText)) !== null) {
+    const region = detectRegion(match[1]);
+    if (!region) continue;
+
+    const rawLine = match[2].replace(/\s+/g, ' ').trim();
+    // Prendre la première date/heure avant un "/" si plusieurs fuseaux sont listés (ex: "9:00am GMT/ 10:00am CET")
+    const primarySegment = rawLine.split('/')[0].trim();
+    const parsed = chrono.en.parse(primarySegment);
+
+    if (parsed.length > 0) {
+      const dateObj = parsed[0].start.date();
+      if (!isNaN(dateObj.getTime())) {
+        result[region] = {
+          openingDate: dateObj.toISOString(),
+          rawNote: rawLine.slice(0, 140),
+        };
+        continue;
       }
     }
+
+    result[region] = { rawNote: rawLine.slice(0, 140) };
   }
-  return null;
+
+  return result;
 }
 
 export async function GET(req: Request) {
@@ -74,162 +69,192 @@ export async function GET(req: Request) {
       return new NextResponse('Non autorisé', { status: 401 });
     }
 
-    const discoveredEvents: any[] = [];
-    const seenLinks = new Set<string>();
+    const mainResp = await fetch(BANDAI_EN_URL, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(8000),
+      next: { revalidate: 0 },
+    });
 
-    for (const source of BANDAI_SOURCES) {
-      try {
-        const mainResp = await fetch(source.url, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-          signal: AbortSignal.timeout(7000),
-          next: { revalidate: 0 },
-        });
-        if (!mainResp.ok) continue;
-
-        const mainHtml = await mainResp.text();
-        const $main = cheerio.load(mainHtml);
-
-        const subPages: string[] = [];
-        $main('a').each((_, el) => {
-          let href = $main(el).attr('href');
-          if (!href) return;
-          if (!href.startsWith('http')) {
-            href = href.startsWith('/') ? `${source.base}${href}` : `${source.base}/${href}`;
-          }
-          const lowerHref = href.toLowerCase();
-          const linkText = $main(el).text().toLowerCase();
-          const isEventPage = lowerHref.includes('/events/') && (lowerHref.endsWith('.html') || lowerHref.endsWith('.php'));
-          const isPriority = PRIORITY_KEYWORDS.some((kw) => lowerHref.includes(kw) || linkText.includes(kw));
-
-          if (isEventPage && isPriority && !subPages.includes(href)) {
-            subPages.push(href);
-          }
-        });
-
-        // Limiter à 10 pages prioritaires par source pour éviter tout timeout Vercel
-        const pagesToScan = subPages.slice(0, 10);
-
-        await Promise.allSettled(
-          pagesToScan.map(async (pageUrl) => {
-            try {
-              const subResp = await fetch(pageUrl, {
-                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-                signal: AbortSignal.timeout(6000),
-                next: { revalidate: 0 },
-              });
-              if (!subResp.ok) return;
-
-              const subHtml = await subResp.text();
-              const $sub = cheerio.load(subHtml);
-              const pageTitle = $sub('h1').first().text().trim() || $sub('title').text().trim() || 'One Piece Regional';
-              const bodyText = $sub('body').text();
-              const pageOpeningDate = extractOpeningDate(bodyText);
-
-              $sub('a').each((_, el) => {
-                const href = $sub(el).attr('href');
-                const text = $sub(el).text().trim();
-                if (!href || !href.startsWith('http')) return;
-
-                const isTicketLink =
-                  href.includes('weezevent') ||
-                  href.includes('weeztix') ||
-                  href.includes('organizedplay.events') ||
-                  href.includes('rk9.gg') ||
-                  href.includes('bandai-tcg-plus') ||
-                  href.includes('eventbrite') ||
-                  href.includes('tickets') ||
-                  /register|inscription|ticket/i.test(text);
-
-                if (!isTicketLink || seenLinks.has(href)) return;
-                seenLinks.add(href);
-
-                const contextRaw = $sub(el).parent().parent().text().replace(/\s+/g, ' ').trim();
-                const locationMatch = contextRaw.match(/(?:Lieu|Location|Venue)\s*:\s*([^|•\n]{2,60})/i);
-                const dateMatch = contextRaw.match(/(?:Date)\s*:\s*([^|•\n]{4,40})/i);
-
-                const location = locationMatch ? locationMatch[1].trim() : 'Europe / International';
-                const dateStr = dateMatch ? dateMatch[1].trim() : 'Date à confirmer';
-
-                const parsedDates =
-                  source.lang === 'fr' ? chrono.fr.parse(dateStr) : chrono.en.parse(dateStr);
-                const fallbackDates =
-                  parsedDates.length > 0 ? parsedDates : chrono.en.parse(contextRaw);
-
-                const timestamp =
-                  fallbackDates.length > 0
-                    ? fallbackDates[0].start.date().getTime()
-                    : new Date('2099-12-31T00:00:00Z').getTime();
-
-                const contextOpeningDate = extractOpeningDate(contextRaw) || pageOpeningDate;
-
-                discoveredEvents.push({
-                  game: 'One Piece',
-                  name: pageTitle.length > 90 ? pageTitle.slice(0, 90) : pageTitle,
-                  date:
-                    fallbackDates.length > 0
-                      ? fallbackDates[0].start.date().toLocaleDateString('fr-FR', {
-                          day: 'numeric',
-                          month: 'long',
-                          year: 'numeric',
-                        })
-                      : dateStr,
-                  location,
-                  organizer: 'Bandai / TO Officiel',
-                  registrationLink: href,
-                  sourcePage: pageUrl,
-                  status: 'registration_open',
-                  ...(contextOpeningDate ? { registrationOpeningDate: contextOpeningDate } : {}),
-                  scrapedAt: new Date().toISOString(),
-                  timestamp,
-                });
-              });
-            } catch (err) {
-              console.error(`Failed to scrape ${pageUrl}`, err);
-            }
-          })
-        );
-      } catch (err) {
-        console.error(`Failed to fetch ${source.url}`, err);
-      }
+    if (!mainResp.ok) {
+      throw new Error(`Bandai events page HTTP ${mainResp.status}`);
     }
 
-    // Fusion avec les événements officiels confirmés
-    const allToUpsert = [
-      ...discoveredEvents,
-      ...CONFIRMED_ONE_PIECE_EVENTS.map((ev) => ({
-        ...ev,
-        scrapedAt: new Date().toISOString(),
-      })),
-    ];
+    const mainHtml = await mainResp.text();
+    const $main = cheerio.load(mainHtml);
+
+    // 1. Collecter les pages d'événements compétitifs (Finals, LCQ, Regionals, BCG Fest, Treasure Cup)
+    const subPages: string[] = [];
+    $main('a').each((_, el) => {
+      let href = $main(el).attr('href');
+      if (!href) return;
+      if (!href.startsWith('http')) {
+        href = href.startsWith('/') ? `${BANDAI_EN_BASE}${href}` : `${BANDAI_EN_BASE}/${href}`;
+      }
+      const lower = href.toLowerCase();
+      const isEventHtml = lower.includes('/events/') && (lower.endsWith('.html') || lower.endsWith('.php'));
+      const isTarget = TARGET_PAGE_KEYWORDS.some((kw) => lower.includes(kw));
+      const isExcluded = EXCLUDE_PAGE_KEYWORDS.some((kw) => lower.includes(kw));
+
+      if (isEventHtml && isTarget && !isExcluded && !subPages.includes(href)) {
+        subPages.push(href);
+      }
+    });
+
+    const pagesToScan = subPages.slice(0, 12);
+    const discoveredEvents: any[] = [];
+    const seenKeys = new Set<string>();
+
+    // 2. Scanner chaque page en parallèle
+    await Promise.allSettled(
+      pagesToScan.map(async (pageUrl) => {
+        try {
+          const subResp = await fetch(pageUrl, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            signal: AbortSignal.timeout(7000),
+            next: { revalidate: 0 },
+          });
+          if (!subResp.ok) return;
+
+          const subHtml = await subResp.text();
+          const $ = cheerio.load(subHtml);
+          const pageTitle =
+            $('h1').first().text().replace(/\s+/g, ' ').trim() ||
+            $('h2').first().text().replace(/\s+/g, ' ').trim() ||
+            'One Piece Championship Event';
+
+          const fullBodyText = $('body').text().replace(/\r/g, '');
+          const appPeriods = extractApplicationPeriodByRegion(fullBodyText);
+
+          // Parcourir les éléments de contenu pour repérer les régions et blocs Date/Venue/Link
+          let currentRegion: Region = 'International';
+
+          // Bandai structure ses blocs dans des sections/divs/tables/dl/li contenant "Date:"
+          $('h2, h3, h4, h5, dt, p, div, tr, li').each((_, el) => {
+            const $el = $(el);
+            const ownText = $el.clone().children().remove().end().text().replace(/\s+/g, ' ').trim();
+            const fullText = $el.text().replace(/\s+/g, ' ').trim();
+
+            // Détecter un titre de région (court, pour éviter de matcher un paragraphe entier)
+            if (fullText.length < 40) {
+              const reg = detectRegion(fullText);
+              if (reg) {
+                currentRegion = reg;
+                return;
+              }
+            }
+
+            // On cible les blocs feuilles ou compacts qui contiennent "Date:" (et pas tout le body)
+            if (!/Date\s*:/i.test(fullText) || fullText.length > 900) return;
+            // Éviter les conteneurs parents qui englobent plusieurs "Date:"
+            const dateMatches = fullText.match(/Date\s*:/gi);
+            if (dateMatches && dateMatches.length > 1) return;
+
+            const dateMatch = fullText.match(/Date\s*:\s*([^\n]+?)(?=(?:Venue|Location|Link|Registration|Event|TO|$))/i);
+            const venueMatch = fullText.match(/(?:Venue|Location)\s*:\s*([^\n]+?)(?=(?:Link|Registration|Invited|Players|\*|\[|$))/i);
+
+            const dateStr = dateMatch ? dateMatch[1].trim() : '';
+            if (!dateStr) return;
+
+            const parsedDates = chrono.en.parse(dateStr);
+            if (parsedDates.length === 0) return;
+            const parsedDate = parsedDates[0].start.date();
+            if (isNaN(parsedDate.getTime())) return;
+
+            // Trouver le lien d'inscription dans ce bloc (ou parent direct)
+            let registrationLink = '';
+            $el.find('a').each((__, aEl) => {
+              const href = $(aEl).attr('href');
+              const aText = $(aEl).text().trim();
+              if (!href || !href.startsWith('http')) return;
+              if (
+                /register|registration|ticket|sign.?up/i.test(aText) ||
+                /weeztix|weezevent|organizedplay|humanitix|sangsang|rk9|eventbrite|bandaicardgames-fest/i.test(href)
+              ) {
+                if (!registrationLink) registrationLink = href;
+              }
+            });
+
+            if (!registrationLink) {
+              // Fallback : lien direct vers la page Bandai avec ancre unique
+              registrationLink = `${pageUrl}#${currentRegion.toLowerCase().replace(/\s+/g, '-')}-${parsedDate.toISOString().slice(0, 10)}`;
+            }
+
+            const venueStr = venueMatch ? venueMatch[1].trim() : currentRegion;
+            const organizerCandidate = ownText && ownText.length < 50 && !/Date|Venue|Link/i.test(ownText)
+              ? ownText
+              : 'Bandai / TO Officiel';
+
+            const dedupKey = `${pageTitle}|${currentRegion}|${parsedDate.toISOString().slice(0, 10)}|${venueStr.slice(0, 25)}`;
+            if (seenKeys.has(dedupKey)) return;
+            seenKeys.add(dedupKey);
+
+            const regionOpening = appPeriods[currentRegion];
+
+            discoveredEvents.push({
+              game: 'One Piece',
+              region: currentRegion,
+              name: `${pageTitle} (${currentRegion})`,
+              date: parsedDate.toLocaleDateString('fr-FR', {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              }),
+              location: venueStr,
+              organizer: organizerCandidate,
+              registrationLink,
+              sourcePage: pageUrl,
+              status: 'upcoming',
+              ...(regionOpening?.openingDate ? { registrationOpeningDate: regionOpening.openingDate } : {}),
+              ...(regionOpening?.rawNote ? { registrationNote: regionOpening.rawNote } : {}),
+              timestamp: parsedDate.getTime(),
+              scrapedAt: new Date().toISOString(),
+            });
+          });
+        } catch (err) {
+          console.error(`Failed to scrape Bandai subpage ${pageUrl}:`, err);
+        }
+      })
+    );
 
     const eventsRef = collection(db, 'events');
     const added: string[] = [];
     const updated: string[] = [];
 
-    for (const eventData of allToUpsert) {
+    for (const eventData of discoveredEvents) {
       const q = query(eventsRef, where('registrationLink', '==', eventData.registrationLink));
       const snap = await getDocs(q);
 
       if (snap.empty) {
         await addDoc(eventsRef, eventData);
-        added.push(eventData.name);
+        added.push(`${eventData.name} — ${eventData.date}`);
       } else {
         const existing = snap.docs[0].data();
-        const patch: Record<string, any> = { scrapedAt: eventData.scrapedAt };
+        const patch: Record<string, any> = {
+          region: eventData.region,
+          date: eventData.date,
+          location: eventData.location,
+          timestamp: eventData.timestamp,
+          scrapedAt: eventData.scrapedAt,
+        };
         if (eventData.registrationOpeningDate && !existing.registrationOpeningDate) {
           patch.registrationOpeningDate = eventData.registrationOpeningDate;
         }
+        if (eventData.registrationNote) {
+          patch.registrationNote = eventData.registrationNote;
+        }
         await updateDoc(snap.docs[0].ref, patch);
-        updated.push(eventData.name);
+        updated.push(`${eventData.name} — ${eventData.date}`);
       }
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Scraping One Piece (Bandai EN + FR) terminé',
+      pagesScanned: pagesToScan.length,
+      discoveredTotal: discoveredEvents.length,
       newEventsAdded: added.length,
       updatedEvents: updated.length,
       added,
+      updated,
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

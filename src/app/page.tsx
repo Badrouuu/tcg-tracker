@@ -20,11 +20,13 @@ interface TicketInfo {
 interface TCGEvent {
   id: string;
   game: string;
+  region?: string;
   name: string;
   date: string;
   location: string;
   organizer: string;
   registrationLink: string;
+  registrationNote?: string;
   timestamp?: number;
   scrapedAt: string;
   registrationOpeningDate?: string;
@@ -136,6 +138,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [dbError, setDbError] = useState<string | null>(null);
   const [selectedGame, setSelectedGame] = useState<string>("Tous");
+  const [selectedRegion, setSelectedRegion] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("hot_tickets");
   const [tzMode, setTzMode] = useState<"user" | "venue" | "utc">("user");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -168,6 +171,12 @@ export default function Home() {
   const now = Date.now();
 
   let filteredEvents = selectedGame === "Tous" ? [...events] : events.filter((e) => e.game === selectedGame);
+
+  if (selectedRegion !== "all") {
+    filteredEvents = filteredEvents.filter(
+      (e) => (e.region || "").toLowerCase() === selectedRegion.toLowerCase()
+    );
+  }
 
   if (searchQuery.trim() !== "") {
     const q = searchQuery.toLowerCase();
@@ -245,6 +254,19 @@ export default function Home() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-center md:justify-end">
+            <Select value={selectedRegion} onValueChange={(val: any) => setSelectedRegion(val || "all")}>
+              <SelectTrigger className="w-[145px] h-9 text-xs font-semibold bg-background">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">🌐 Toutes régions</SelectItem>
+                <SelectItem value="Europe">🇪🇺 Europe</SelectItem>
+                <SelectItem value="North America">🇺🇸 North America</SelectItem>
+                <SelectItem value="Oceania">🇦🇺 Oceania</SelectItem>
+                <SelectItem value="Latin America">🌎 Latin America</SelectItem>
+              </SelectContent>
+            </Select>
+
             <div className="flex items-center gap-1.5">
               <span className="text-xs text-muted-foreground font-medium hidden sm:inline-block">
                 {t("tz_selector_label")}
@@ -394,15 +416,22 @@ export default function Home() {
                 >
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <span
-                        className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                          isPast
-                            ? "bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
-                            : "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
-                        }`}
-                      >
-                        {event.game || "TCG"}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                            isPast
+                              ? "bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400"
+                              : "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
+                          }`}
+                        >
+                          {event.game || "TCG"}
+                        </span>
+                        {event.region && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border">
+                            {event.region}
+                          </span>
+                        )}
+                      </div>
                       {isPast && (
                         <span className="text-xs font-bold text-red-500 uppercase">{t("event_over")}</span>
                       )}
