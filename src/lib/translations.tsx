@@ -69,7 +69,7 @@ export const translations: Translations = {
   official_tickets: { fr: "🎟️ Billetterie Officielle", en: "🎟️ Official Ticketing", es: "🎟️ Entradas Oficiales" },
   status_upcoming: { fr: "À venir", en: "Upcoming", es: "Próximamente" },
   btn_external_ticket: { fr: "Accéder à la billetterie", en: "Open Ticket Page", es: "Ir a las entradas" },
-  btn_hotels: { fr: "🏨 Hôtels (Dates auto)", en: "🏨 Hotels (Auto dates)", es: "🏨 Hoteles (Fechas auto)" },
+  btn_reference_page: { fr: "📄 Page Officielle (Référence)", en: "📄 Official Reference Page", es: "📄 Página Oficial" },
 
   // Discord Section
   discord_title: {

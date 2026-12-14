@@ -26,6 +26,7 @@ interface TCGEvent {
   location: string;
   organizer: string;
   registrationLink: string;
+  sourcePage?: string;
   registrationNote?: string;
   timestamp?: number;
   scrapedAt: string;
@@ -117,20 +118,14 @@ const Countdown = ({
   );
 };
 
-function getBookingUrl(event: TCGEvent) {
-  const base = `https://www.booking.com/searchresults.html?ss=${encodeURIComponent(event.location)}`;
-  if (!event.timestamp || event.timestamp > new Date("2090-01-01").getTime()) return base;
-
-  const evDate = new Date(event.timestamp);
-  const checkin = new Date(evDate);
-  checkin.setDate(checkin.getDate() - 1);
-  const checkout = new Date(evDate);
-  checkout.setDate(checkout.getDate() + 2);
-
-  const fmt = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-  return `${base}&checkin=${fmt(checkin)}&checkout=${fmt(checkout)}`;
+function isValidFutureOpening(event: TCGEvent, now: number): boolean {
+  if (!event.registrationOpeningDate) return false;
+  const openMs = new Date(event.registrationOpeningDate).getTime();
+  if (isNaN(openMs) || openMs <= now) return false;
+  // Une ouverture de billetterie en ligne a toujours lieu au moins 24h avant le jour du tournoi
+  // (évite de confondre l'heure d'ouverture des portes / check-in sur place avec la vente de billets)
+  if (event.timestamp && openMs >= event.timestamp - 24 * 60 * 60 * 1000) return false;
+  return true;
 }
 
 export default function Home() {
@@ -193,7 +188,7 @@ export default function Home() {
   }
 
   const upcomingTicketDrops = filteredEvents
-    .filter((e) => e.registrationOpeningDate && new Date(e.registrationOpeningDate).getTime() > now)
+    .filter((e) => isValidFutureOpening(e, now))
     .sort(
       (a, b) =>
         new Date(a.registrationOpeningDate!).getTime() - new Date(b.registrationOpeningDate!).getTime()
@@ -371,16 +366,25 @@ export default function Home() {
                   <p className="text-sm text-muted-foreground flex items-center gap-2 mb-4">📍 {event.location}</p>
                 </div>
 
-                {event.registrationLink && (
-                  <a href={event.registrationLink} target="_blank" rel="noreferrer" className="w-full mt-2">
-                    <Button
-                      variant="outline"
-                      className="w-full border-green-600/30 text-green-500 hover:bg-green-600/10 font-bold"
-                    >
-                      {t("btn_external_ticket")} ↗
-                    </Button>
-                  </a>
-                )}
+                <div className="flex flex-col gap-2 mt-2">
+                  {event.registrationLink && (
+                    <a href={event.registrationLink} target="_blank" rel="noreferrer" className="w-full">
+                      <Button
+                        variant="outline"
+                        className="w-full border-green-600/30 text-green-500 hover:bg-green-600/10 font-bold"
+                      >
+                        {t("btn_external_ticket")} ↗
+                      </Button>
+                    </a>
+                  )}
+                  {event.sourcePage && (
+                    <a href={event.sourcePage} target="_blank" rel="noreferrer" className="w-full">
+                      <Button variant="outline" className="w-full text-xs">
+                        {t("btn_reference_page")} ↗
+                      </Button>
+                    </a>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -404,8 +408,7 @@ export default function Home() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredEvents.map((event) => {
               const isPast = event.timestamp ? event.timestamp < now : false;
-              const isOpeningSoon =
-                !!event.registrationOpeningDate && new Date(event.registrationOpeningDate).getTime() > now;
+              const isOpeningSoon = isValidFutureOpening(event, now);
 
               return (
                 <div
@@ -506,11 +509,13 @@ export default function Home() {
                         </Button>
                       </a>
                     )}
-                    <a href={getBookingUrl(event)} target="_blank" rel="noreferrer" className="w-full">
-                      <Button variant="outline" className="w-full">
-                        {t("btn_hotels")}
-                      </Button>
-                    </a>
+                    {event.sourcePage && (
+                      <a href={event.sourcePage} target="_blank" rel="noreferrer" className="w-full">
+                        <Button variant="outline" className="w-full">
+                          {t("btn_reference_page")} ↗
+                        </Button>
+                      </a>
+                    )}
                   </div>
                 </div>
               );

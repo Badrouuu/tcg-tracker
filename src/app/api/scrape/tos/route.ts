@@ -105,18 +105,18 @@ export async function GET(req: Request) {
 
             let openingDateIso: string | undefined = event.registrationOpeningDate;
 
-            // 1. Extraction de la date d'ouverture de billetterie (NLP Chrono)
+            // 1. Extraction stricte de la date d'ouverture de billetterie (uniquement si explicitement "tickets on sale"
+            // et au moins 48h avant le jour du tournoi pour ne JAMAIS confondre avec le check-in sur place)
             if (!openingDateIso) {
               const cleanText = text.replace(/\s+/g, ' ');
               const sentences = cleanText.match(/[^.!?]+[.!?]+/g) || [cleanText];
               for (const sentence of sentences) {
                 const lower = sentence.toLowerCase();
                 if (
-                  lower.includes('registration') ||
                   lower.includes('tickets on sale') ||
-                  lower.includes('ticket sales') ||
-                  lower.includes('ouverture') ||
-                  lower.includes('inscription')
+                  lower.includes('ticket sales open') ||
+                  lower.includes('ticket sales start') ||
+                  lower.includes('ouverture de la billetterie')
                 ) {
                   const resultsEn = chrono.en.parse(sentence);
                   const resultsFr = chrono.fr.parse(sentence);
@@ -124,10 +124,10 @@ export async function GET(req: Request) {
 
                   if (results.length > 0) {
                     const parsedDate = results[0].start.date();
-                    if (
-                      parsedDate.getTime() > now &&
-                      (!event.timestamp || parsedDate.getTime() < event.timestamp)
-                    ) {
+                    const twoDaysBeforeEvent = event.timestamp
+                      ? event.timestamp - 48 * 60 * 60 * 1000
+                      : Infinity;
+                    if (parsedDate.getTime() > now && parsedDate.getTime() < twoDaysBeforeEvent) {
                       openingDateIso = parsedDate.toISOString();
                       await updateDoc(doc(db, 'events', eventDoc.id), {
                         registrationOpeningDate: openingDateIso,

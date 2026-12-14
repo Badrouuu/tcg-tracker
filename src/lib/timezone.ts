@@ -2,8 +2,16 @@ export function getEventTimezone(location: string): string {
   const loc = (location || "").toLowerCase();
 
   // Australie & Océanie
-  if (loc.includes("melbourne") || loc.includes("sydney") || loc.includes("canberra") || loc.includes("brisbane")) {
-    return "Australia/Sydney";
+  if (
+    loc.includes("melbourne") ||
+    loc.includes("docklands") ||
+    loc.includes("marvel stadium") ||
+    /\bvic\b/.test(loc) ||
+    loc.includes("sydney") ||
+    loc.includes("canberra") ||
+    loc.includes("brisbane")
+  ) {
+    return "Australia/Melbourne";
   }
   if (loc.includes("perth") || loc.includes("australia") || loc.includes("australie")) {
     return "Australia/Perth";

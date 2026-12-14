@@ -165,10 +165,11 @@ export async function GET(req: Request) {
         stagesToSend.push('NEW_EVENT');
       }
 
-      // 2. Rappels basés sur la date d'ouverture de billetterie
+      // 2. Rappels basés sur la date d'ouverture de billetterie (uniquement si >= 24h avant le tournoi)
       if (event.registrationOpeningDate) {
         const openMs = new Date(event.registrationOpeningDate).getTime();
-        if (!isNaN(openMs)) {
+        const isNotCheckinDay = !event.timestamp || openMs < event.timestamp - 24 * 60 * 60 * 1000;
+        if (!isNaN(openMs) && isNotCheckinDay) {
           const diffMs = openMs - now;
           const diffHours = diffMs / (1000 * 60 * 60);
 
