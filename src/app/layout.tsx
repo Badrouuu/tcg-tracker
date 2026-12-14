@@ -6,7 +6,6 @@ import Link from "next/link";
 const inter = Inter({ subsets: ["latin"] });
 
 import { Header } from "@/components/Header";
-import { Toaster } from "sonner";
 import { LanguageProvider } from "@/lib/translations";
 
 export const metadata: Metadata = {
@@ -29,7 +28,6 @@ export default function RootLayout({
       <body className={`${inter.className} min-h-screen bg-background font-sans antialiased flex flex-col`}>
         <LanguageProvider>
           <Header />
-          <Toaster richColors position="top-right" />
 
           <main className="flex-1 flex flex-col items-center p-8">
             {children}

@@ -158,89 +158,151 @@ export async function GET(req: Request) {
       if (allowedRegions && eventRegion && !allowedRegions.includes(eventRegion)) continue;
 
       const sentReminders: string[] = Array.isArray(event.sentReminders) ? event.sentReminders : [];
-      const stagesToSend: ReminderStage[] = [];
 
-      // 1. Annonce initiale d'un nouvel événement
+      // A. Annonce initiale d'un nouvel événement
       if (!sentReminders.includes('NEW_EVENT')) {
-        stagesToSend.push('NEW_EVENT');
-      }
+        const cfg = STAGE_CONFIG.NEW_EVENT;
+        const fields: { name: string; value: string; inline?: boolean }[] = [
+          { name: '🎮 Jeu', value: event.game || 'TCG', inline: true },
+          { name: '📅 Date du tournoi', value: event.date || 'À confirmer', inline: true },
+          { name: '📍 Lieu', value: event.location || 'Non précisé', inline: true },
+        ];
 
-      // 2. Rappels basés sur la date d'ouverture de billetterie (uniquement si >= 24h avant le tournoi)
-      if (event.registrationOpeningDate) {
-        const openMs = new Date(event.registrationOpeningDate).getTime();
-        const isNotCheckinDay = !event.timestamp || openMs < event.timestamp - 24 * 60 * 60 * 1000;
-        if (!isNaN(openMs) && isNotCheckinDay) {
-          const diffMs = openMs - now;
-          const diffHours = diffMs / (1000 * 60 * 60);
-
-          if (diffHours <= 72 && diffHours > 24 && !sentReminders.includes('J-3')) {
-            stagesToSend.push('J-3');
-          } else if (diffHours <= 24 && diffHours > 1.5 && !sentReminders.includes('J-1')) {
-            stagesToSend.push('J-1');
-          } else if (diffHours <= 1.5 && diffHours > 0 && !sentReminders.includes('H-1')) {
-            stagesToSend.push('H-1');
-          } else if (diffHours <= 0 && diffHours >= -2 && !sentReminders.includes('OPEN')) {
-            stagesToSend.push('OPEN');
-          }
+        const waves: any[] = Array.isArray(event.registrationWaves) ? event.registrationWaves : [];
+        const futureWaves = waves.filter((w) => new Date(w.opensAt).getTime() > now);
+        if (futureWaves.length > 0) {
+          fields.push({
+            name: '🎟️ Prochaines vagues d’ouverture',
+            value: futureWaves
+              .slice(0, 5)
+              .map((w) => {
+                const u = Math.floor(new Date(w.opensAt).getTime() / 1000);
+                return `• **${w.label}** : <t:${u}:F> (<t:${u}:R>)`;
+              })
+              .join('\n'),
+            inline: false,
+          });
         }
+
+        if (event.registrationLink) {
+          fields.push({
+            name: '🔗 Billetterie',
+            value: `[Accéder à la billetterie](${event.registrationLink})`,
+            inline: false,
+          });
+        }
+
+        await sendDiscordWebhook(webhookUrl, undefined, [
+          {
+            title: `${cfg.badge}\n${event.name}`,
+            description: cfg.headline,
+            url: event.sourcePage || event.registrationLink || siteUrl || undefined,
+            color: cfg.color,
+            fields,
+            footer: { text: 'TCG Tracker • Rappels automatiques Regionals' },
+            timestamp: new Date().toISOString(),
+          },
+        ]);
+
+        await updateDoc(doc(db, 'events', eventDoc.id), {
+          sentReminders: arrayUnion('NEW_EVENT'),
+        });
+        sentLogs.push(`[NEW_EVENT] ${event.name}`);
       }
 
-      // 3. Ou si un billet vient de passer en statut "Available"
+      // B. Rappels multi-vagues (J-3, J-1, H-1, OPEN) pour chaque vague d'ouverture extraite par Gemini
+      const wavesToCheck: { id: string; label: string; opensAt: string; ticketUrl?: string; notes?: string }[] =
+        Array.isArray(event.registrationWaves) && event.registrationWaves.length > 0
+          ? event.registrationWaves
+          : event.registrationOpeningDate
+          ? [{ id: 'default', label: 'Ouverture Billetterie', opensAt: event.registrationOpeningDate, ticketUrl: event.registrationLink }]
+          : [];
+
+      for (const wave of wavesToCheck) {
+        const openMs = new Date(wave.opensAt).getTime();
+        if (isNaN(openMs)) continue;
+
+        const diffHours = (openMs - now) / (1000 * 60 * 60);
+        let stage: ReminderStage | null = null;
+
+        if (diffHours <= 72 && diffHours > 24 && !sentReminders.includes(`wave:${wave.id}:J-3`)) {
+          stage = 'J-3';
+        } else if (diffHours <= 24 && diffHours > 1.5 && !sentReminders.includes(`wave:${wave.id}:J-1`)) {
+          stage = 'J-1';
+        } else if (diffHours <= 1.5 && diffHours > 0 && !sentReminders.includes(`wave:${wave.id}:H-1`)) {
+          stage = 'H-1';
+        } else if (diffHours <= 0 && diffHours >= -2 && !sentReminders.includes(`wave:${wave.id}:OPEN`)) {
+          stage = 'OPEN';
+        }
+
+        if (!stage) continue;
+
+        const cfg = STAGE_CONFIG[stage];
+        const openUnix = Math.floor(openMs / 1000);
+        const ticketUrl = wave.ticketUrl || event.registrationLink;
+
+        const fields: { name: string; value: string; inline?: boolean }[] = [
+          { name: '🎟️ Vague concernée', value: `**${wave.label}**`, inline: false },
+          { name: '⏰ Ouverture (votre heure locale)', value: `<t:${openUnix}:F> — **<t:${openUnix}:R>**`, inline: false },
+          { name: '📅 Tournoi', value: `${event.date || 'À confirmer'} • ${event.location || ''}`, inline: true },
+        ];
+
+        if (wave.notes) {
+          fields.push({ name: 'ℹ️ Info', value: wave.notes, inline: true });
+        }
+        if (ticketUrl) {
+          fields.push({ name: '🔗 Lien direct', value: `[Ouvrir la billetterie](${ticketUrl})`, inline: false });
+        }
+
+        const mention = cfg.urgent && pingRoleId ? `<@&${pingRoleId}>` : undefined;
+        await sendDiscordWebhook(webhookUrl, mention, [
+          {
+            title: `${cfg.badge}\n${event.name}`,
+            description: cfg.headline,
+            url: ticketUrl || siteUrl || undefined,
+            color: cfg.color,
+            fields,
+            footer: { text: 'TCG Tracker • Rappels automatiques par vague' },
+            timestamp: new Date().toISOString(),
+          },
+        ]);
+
+        const reminderKey = `wave:${wave.id}:${stage}`;
+        await updateDoc(doc(db, 'events', eventDoc.id), {
+          sentReminders: arrayUnion(reminderKey),
+        });
+        sentReminders.push(reminderKey);
+        sentLogs.push(`[${stage}] ${event.name} — ${wave.label}`);
+      }
+
+      // C. Alerte immédiate si Playwright détecte un billet qui repasse "Available"
       const hasAvailableTicket =
         Array.isArray(event.tickets) && event.tickets.some((t: any) => t.status === 'Available');
-      if (hasAvailableTicket && !sentReminders.includes('OPEN')) {
-        if (!stagesToSend.includes('OPEN')) stagesToSend.push('OPEN');
-      }
-
-      if (stagesToSend.length === 0) continue;
-
-      // On envoie le rappel le plus urgent parmi ceux déclenchés pour éviter le double message
-      const priorityOrder: ReminderStage[] = ['OPEN', 'H-1', 'J-1', 'J-3', 'NEW_EVENT'];
-      const chosenStage = priorityOrder.find((s) => stagesToSend.includes(s))!;
-      const cfg = STAGE_CONFIG[chosenStage];
-
-      const fields: { name: string; value: string; inline?: boolean }[] = [
-        { name: '🎮 Jeu', value: event.game || 'TCG', inline: true },
-        { name: '📅 Date du tournoi', value: event.date || 'À confirmer', inline: true },
-        { name: '📍 Lieu', value: event.location || 'Non précisé', inline: true },
-      ];
-
-      if (event.registrationOpeningDate) {
-        const openUnix = Math.floor(new Date(event.registrationOpeningDate).getTime() / 1000);
-        fields.push({
-          name: '🎟️ Ouverture des inscriptions (votre heure locale)',
-          value: `<t:${openUnix}:F> — **<t:${openUnix}:R>**`,
-          inline: false,
+      if (hasAvailableTicket && !sentReminders.includes('TICKET_AVAILABLE')) {
+        const cfg = STAGE_CONFIG.OPEN;
+        const mention = pingRoleId ? `<@&${pingRoleId}>` : undefined;
+        await sendDiscordWebhook(webhookUrl, mention, [
+          {
+            title: `${cfg.badge}\n${event.name}`,
+            description: 'Des billets viennent d’être détectés comme **DISPONIBLES** sur la billetterie !',
+            url: event.registrationLink || siteUrl || undefined,
+            color: cfg.color,
+            fields: [
+              { name: '📅 Tournoi', value: event.date || 'À confirmer', inline: true },
+              { name: '📍 Lieu', value: event.location || 'Non précisé', inline: true },
+              ...(event.registrationLink
+                ? [{ name: '🔗 Lien direct', value: `[Prendre sa place](${event.registrationLink})`, inline: false }]
+                : []),
+            ],
+            footer: { text: 'TCG Tracker • Détection Playwright' },
+            timestamp: new Date().toISOString(),
+          },
+        ]);
+        await updateDoc(doc(db, 'events', eventDoc.id), {
+          sentReminders: arrayUnion('TICKET_AVAILABLE'),
         });
+        sentLogs.push(`[TICKET_AVAILABLE] ${event.name}`);
       }
-
-      if (event.registrationLink) {
-        fields.push({
-          name: '🔗 Lien direct d’inscription',
-          value: `[Accéder à la billetterie](${event.registrationLink})`,
-          inline: false,
-        });
-      }
-
-      const embed: DiscordEmbed = {
-        title: `${cfg.badge}\n${event.name}`,
-        description: cfg.headline,
-        url: event.registrationLink || siteUrl || undefined,
-        color: cfg.color,
-        fields,
-        footer: { text: 'TCG Tracker • Rappels automatiques Regionals' },
-        timestamp: new Date().toISOString(),
-      };
-
-      const mention = cfg.urgent && pingRoleId ? `<@&${pingRoleId}>` : undefined;
-      await sendDiscordWebhook(webhookUrl, mention, [embed]);
-
-      // Marquer tous les stades déclenchés comme envoyés pour éviter tout doublon
-      await updateDoc(doc(db, 'events', eventDoc.id), {
-        sentReminders: arrayUnion(...stagesToSend),
-      });
-
-      sentLogs.push(`[${chosenStage}] ${event.name}`);
     }
 
     return NextResponse.json({

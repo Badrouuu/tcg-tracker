@@ -86,13 +86,27 @@ function parseRenderedTickets(url, text) {
     return tickets.slice(0, 6);
   }
 
-  // 2. Weeztix (ex: London Europe Finals)
-  if (url.includes('weeztix.com')) {
+  // 2. Weeztix (ex: London Europe Finals / Side Events / Retail)
+  if (url.includes('weeztix.com') || url.includes('weeztix.shop')) {
     if (lower.includes('promo code') || lower.includes('voucher') || lower.includes('access code') || lower.includes('code promo')) {
       tickets.push({
         type: 'Invited Players (Code requis)',
         price: extractPrice(text),
         status: lower.includes('sold out') || lower.includes('uitverkocht') ? 'Sold Out' : 'Unknown',
+      });
+      return tickets;
+    }
+
+    if (
+      lower.includes("aucun ticket n'est actuellement vendu") ||
+      lower.includes('no tickets on sale') ||
+      lower.includes('currently no tickets') ||
+      lower.includes('geen tickets')
+    ) {
+      tickets.push({
+        type: 'Boutique hors vente / Prochaine vague à venir',
+        price: '—',
+        status: 'Unknown',
       });
       return tickets;
     }

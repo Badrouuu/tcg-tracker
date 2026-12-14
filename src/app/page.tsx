@@ -17,6 +17,14 @@ interface TicketInfo {
   status: "Available" | "Sold Out" | "Unknown";
 }
 
+interface RegistrationWave {
+  id: string;
+  label: string;
+  opensAt: string;
+  ticketUrl?: string;
+  notes?: string;
+}
+
 interface TCGEvent {
   id: string;
   game: string;
@@ -28,6 +36,7 @@ interface TCGEvent {
   registrationLink: string;
   sourcePage?: string;
   registrationNote?: string;
+  registrationWaves?: RegistrationWave[];
   timestamp?: number;
   scrapedAt: string;
   registrationOpeningDate?: string;
@@ -187,12 +196,28 @@ export default function Home() {
     filteredEvents = filteredEvents.filter((e) => !e.timestamp || e.timestamp >= now - 24 * 60 * 60 * 1000);
   }
 
-  const upcomingTicketDrops = filteredEvents
-    .filter((e) => isValidFutureOpening(e, now))
-    .sort(
-      (a, b) =>
-        new Date(a.registrationOpeningDate!).getTime() - new Date(b.registrationOpeningDate!).getTime()
-    );
+  // Construire la liste chronologique de toutes les prochaines vagues d'ouverture (tous tournois filtrés confondus)
+  const upcomingWaves: { event: TCGEvent; wave: RegistrationWave }[] = [];
+  for (const ev of filteredEvents) {
+    if (Array.isArray(ev.registrationWaves) && ev.registrationWaves.length > 0) {
+      for (const wave of ev.registrationWaves) {
+        if (new Date(wave.opensAt).getTime() > now) {
+          upcomingWaves.push({ event: ev, wave });
+        }
+      }
+    } else if (isValidFutureOpening(ev, now)) {
+      upcomingWaves.push({
+        event: ev,
+        wave: {
+          id: `legacy-${ev.id}`,
+          label: t("tickets_open_in"),
+          opensAt: ev.registrationOpeningDate!,
+          ticketUrl: ev.registrationLink,
+        },
+      });
+    }
+  }
+  upcomingWaves.sort((a, b) => new Date(a.wave.opensAt).getTime() - new Date(b.wave.opensAt).getTime());
 
   filteredEvents.sort((a, b) => {
     const timeA = a.timestamp || new Date(a.scrapedAt || 0).getTime();
@@ -320,8 +345,8 @@ export default function Home() {
         </div>
       )}
 
-      {/* Section Billetteries Imminentes */}
-      {upcomingTicketDrops.length > 0 && searchQuery.trim() === "" && (
+      {/* Section Billetteries Imminentes (par vague d'ouverture) */}
+      {upcomingWaves.length > 0 && searchQuery.trim() === "" && (
         <section className="p-6 bg-gradient-to-r from-red-950/40 via-background to-amber-950/30 rounded-2xl border-2 border-red-500/40 shadow-lg">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-6">
             <div>
@@ -329,46 +354,62 @@ export default function Home() {
               <p className="text-sm text-muted-foreground mt-1">{t("hot_section_desc")}</p>
             </div>
             <span className="px-3 py-1 bg-red-500/20 text-red-400 border border-red-500/30 rounded-full text-xs font-bold animate-pulse">
-              {upcomingTicketDrops.length} tournoi(s)
+              {upcomingWaves.length} vague(s) à venir
             </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {upcomingTicketDrops.map((event) => (
+            {upcomingWaves.slice(0, 9).map(({ event, wave }) => (
               <div
-                key={`hot-${event.id}`}
+                key={`hot-${event.id}-${wave.id}`}
                 className="border-2 border-red-500/40 rounded-xl p-5 flex flex-col justify-between bg-card/90 shadow-md"
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
-                      {event.game || "TCG"}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                        {event.game || "TCG"}
+                      </span>
+                      {event.region && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-muted text-muted-foreground border">
+                          {event.region}
+                        </span>
+                      )}
+                    </div>
                     <span className="text-[10px] uppercase font-bold text-red-400 bg-red-950/60 px-2 py-0.5 rounded border border-red-800">
-                      Drop imminent
+                      Vague à venir
                     </span>
                   </div>
-                  <h3 className="text-lg font-bold mb-2 leading-tight">{event.name}</h3>
+                  <h3 className="text-base font-bold mb-1 leading-tight">{event.name}</h3>
+                  <p className="text-sm font-extrabold text-amber-400 mb-3">🎟️ {wave.label}</p>
 
                   <div className="mb-4 p-3 bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 rounded-md">
                     <p className="text-xs font-bold text-red-700 dark:text-red-400 uppercase mb-1">
                       🚨 {t("tickets_open_in")}
                     </p>
                     <Countdown
-                      targetDate={event.registrationOpeningDate!}
+                      targetDate={wave.opensAt}
                       location={event.location}
                       tzMode={tzMode}
                       language={language}
                     />
                   </div>
 
-                  <p className="text-sm text-muted-foreground flex items-center gap-2 mb-1">📅 {event.date}</p>
-                  <p className="text-sm text-muted-foreground flex items-center gap-2 mb-4">📍 {event.location}</p>
+                  {wave.notes && (
+                    <p className="text-xs text-muted-foreground italic mb-2">ℹ️ {wave.notes}</p>
+                  )}
+                  <p className="text-xs text-muted-foreground flex items-center gap-2 mb-1">📅 {event.date}</p>
+                  <p className="text-xs text-muted-foreground flex items-center gap-2 mb-4">📍 {event.location}</p>
                 </div>
 
                 <div className="flex flex-col gap-2 mt-2">
-                  {event.registrationLink && (
-                    <a href={event.registrationLink} target="_blank" rel="noreferrer" className="w-full">
+                  {(wave.ticketUrl || event.registrationLink) && (
+                    <a
+                      href={wave.ticketUrl || event.registrationLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full"
+                    >
                       <Button
                         variant="outline"
                         className="w-full border-green-600/30 text-green-500 hover:bg-green-600/10 font-bold"
@@ -458,6 +499,53 @@ export default function Home() {
 
                     <p className="text-sm text-muted-foreground flex items-center gap-2 mb-1">📅 {event.date}</p>
                     <p className="text-sm text-muted-foreground flex items-center gap-2 mb-4">📍 {event.location}</p>
+
+                    {/* Calendrier complet des vagues d'ouverture (extrait par Gemini) */}
+                    {Array.isArray(event.registrationWaves) && event.registrationWaves.length > 0 && (
+                      <div className="mb-4 p-3 bg-muted/20 border rounded-lg">
+                        <h4 className="text-xs font-bold mb-2 text-amber-400">📅 Vagues d&apos;ouverture</h4>
+                        <div className="space-y-2">
+                          {event.registrationWaves.map((wave) => {
+                            const isWaveFuture = new Date(wave.opensAt).getTime() > now;
+                            const targetTz =
+                              tzMode === "venue"
+                                ? getEventTimezone(event.location)
+                                : tzMode === "utc"
+                                ? "UTC"
+                                : getUserTimezone();
+                            const fmt = formatInTimezone(wave.opensAt, targetTz, language);
+                            return (
+                              <div
+                                key={wave.id}
+                                className={`p-2 rounded-md border text-xs flex flex-col gap-0.5 ${
+                                  isWaveFuture
+                                    ? "bg-amber-950/30 border-amber-500/40"
+                                    : "bg-background/40 opacity-60"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-semibold truncate" title={wave.label}>
+                                    {wave.label}
+                                  </span>
+                                  <span
+                                    className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                      isWaveFuture
+                                        ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                        : "bg-muted text-muted-foreground"
+                                    }`}
+                                  >
+                                    {isWaveFuture ? "À venir" : "Ouverte / Passée"}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] text-muted-foreground capitalize">
+                                  🕒 {fmt.fullDate} à {fmt.timeStr} ({fmt.tzAbbr})
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {event.tickets && event.tickets.length > 0 && (
                       <div className="mb-4 p-3 bg-muted/20 border rounded-lg">

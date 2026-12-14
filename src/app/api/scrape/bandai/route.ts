@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import * as chrono from 'chrono-node';
+import crypto from 'crypto';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, getDocs, query, where, updateDoc } from 'firebase/firestore';
+import { extractRegistrationWavesWithGemini, RegistrationWave } from '@/lib/gemini-waves';
 
 const BANDAI_EN_URL = 'https://en.onepiece-cardgame.com/events/';
 const BANDAI_EN_BASE = 'https://en.onepiece-cardgame.com';
@@ -22,15 +24,10 @@ function detectRegion(text: string): Region | null {
   return null;
 }
 
-/**
- * Extrait les dates d'ouverture par région depuis la section "Application Period"
- * Exemple Bandai :
- *   ■Europe: Starts October 25th, 2026 9:00am GMT/ 10:00am CET →Invited Players Only
- */
-function extractApplicationPeriodByRegion(bodyText: string): Partial<Record<Region, { openingDate?: string; rawNote: string }>> {
+function extractApplicationPeriodByRegion(
+  bodyText: string
+): Partial<Record<Region, { openingDate?: string; rawNote: string }>> {
   const result: Partial<Record<Region, { openingDate?: string; rawNote: string }>> = {};
-
-  // Cherche les blocs commençant par ■Region:
   const regex = /■\s*(North America|Europe|Latin America|Oceania)\s*:\s*([^■]+)/gi;
   let match: RegExpExecArray | null;
 
@@ -39,7 +36,6 @@ function extractApplicationPeriodByRegion(bodyText: string): Partial<Record<Regi
     if (!region) continue;
 
     const rawLine = match[2].replace(/\s+/g, ' ').trim();
-    // Prendre la première date/heure avant un "/" si plusieurs fuseaux sont listés (ex: "9:00am GMT/ 10:00am CET")
     const primarySegment = rawLine.split('/')[0].trim();
     const parsed = chrono.en.parse(primarySegment);
 
@@ -53,11 +49,75 @@ function extractApplicationPeriodByRegion(bodyText: string): Partial<Record<Regi
         continue;
       }
     }
-
     result[region] = { rawNote: rawLine.slice(0, 140) };
   }
 
   return result;
+}
+
+/**
+ * Crawler 2 sauts : si un bloc Bandai contient un lien vers un site Fest / Organisateur
+ * (ex: bandaicardgames-fest.com/26-27/en/london/), on suit le lien et on cherche la page
+ * "Pre-Registration / Registration Dates" pour récupérer toutes les vagues d'ouverture.
+ */
+async function crawlRelatedPreRegText(relatedUrl: string): Promise<{ text: string; preRegUrl: string } | null> {
+  try {
+    const res1 = await fetch(relatedUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(6000),
+      next: { revalidate: 0 },
+    });
+    if (!res1.ok) return null;
+    const html1 = await res1.text();
+    const $1 = cheerio.load(html1);
+    const origin = new URL(relatedUrl).origin;
+
+    // Chercher un lien de type "pre-registration", "registration", "ticket" dans les news du site
+    let preRegUrl = '';
+    $1('a').each((_, el) => {
+      const href = $1(el).attr('href');
+      const txt = $1(el).text().toLowerCase();
+      if (!href) return;
+      const lowerHref = href.toLowerCase();
+      if (
+        lowerHref.includes('pre-registration') ||
+        lowerHref.includes('registration') ||
+        (lowerHref.includes('/news/') && (txt.includes('registration') || txt.includes('ticket')))
+      ) {
+        if (!preRegUrl) {
+          preRegUrl = href.startsWith('http')
+            ? href
+            : href.startsWith('/')
+            ? `${origin}${href}`
+            : new URL(href, relatedUrl).toString();
+        }
+      }
+    });
+
+    if (preRegUrl && preRegUrl !== relatedUrl) {
+      const res2 = await fetch(preRegUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+        signal: AbortSignal.timeout(6000),
+        next: { revalidate: 0 },
+      });
+      if (res2.ok) {
+        const html2 = await res2.text();
+        const $2 = cheerio.load(html2);
+        // Conserver aussi les URLs de liens à côté de leur texte pour que Gemini capture les liens Weeztix/etc.
+        $2('a').each((_, a) => {
+          const h = $2(a).attr('href');
+          if (h && h.startsWith('http')) {
+            $2(a).append(` (${h})`);
+          }
+        });
+        return { text: $2('body').text().replace(/\s+/g, ' ').trim(), preRegUrl };
+      }
+    }
+
+    return { text: $1('body').text().replace(/\s+/g, ' ').trim(), preRegUrl: relatedUrl };
+  } catch {
+    return null;
+  }
 }
 
 export async function GET(req: Request) {
@@ -82,7 +142,6 @@ export async function GET(req: Request) {
     const mainHtml = await mainResp.text();
     const $main = cheerio.load(mainHtml);
 
-    // 1. Collecter les pages d'événements compétitifs (Finals, LCQ, Regionals, BCG Fest, Treasure Cup)
     const subPages: string[] = [];
     $main('a').each((_, el) => {
       let href = $main(el).attr('href');
@@ -103,8 +162,8 @@ export async function GET(req: Request) {
     const pagesToScan = subPages.slice(0, 12);
     const discoveredEvents: any[] = [];
     const seenKeys = new Set<string>();
+    const relatedSiteCache = new Map<string, { text: string; preRegUrl: string } | null>();
 
-    // 2. Scanner chaque page en parallèle
     await Promise.allSettled(
       pagesToScan.map(async (pageUrl) => {
         try {
@@ -125,16 +184,13 @@ export async function GET(req: Request) {
           const fullBodyText = $('body').text().replace(/\r/g, '');
           const appPeriods = extractApplicationPeriodByRegion(fullBodyText);
 
-          // Parcourir les éléments de contenu pour repérer les régions et blocs Date/Venue/Link
           let currentRegion: Region = 'International';
 
-          // Bandai structure ses blocs dans des sections/divs/tables/dl/li contenant "Date:"
           $('h2, h3, h4, h5, dt, p, div, tr, li').each((_, el) => {
             const $el = $(el);
             const ownText = $el.clone().children().remove().end().text().replace(/\s+/g, ' ').trim();
             const fullText = $el.text().replace(/\s+/g, ' ').trim();
 
-            // Détecter un titre de région (court, pour éviter de matcher un paragraphe entier)
             if (fullText.length < 40) {
               const reg = detectRegion(fullText);
               if (reg) {
@@ -143,9 +199,7 @@ export async function GET(req: Request) {
               }
             }
 
-            // On cible les blocs feuilles ou compacts qui contiennent "Date:" (et pas tout le body)
             if (!/Date\s*:/i.test(fullText) || fullText.length > 900) return;
-            // Éviter les conteneurs parents qui englobent plusieurs "Date:"
             const dateMatches = fullText.match(/Date\s*:/gi);
             if (dateMatches && dateMatches.length > 1) return;
 
@@ -160,29 +214,35 @@ export async function GET(req: Request) {
             const parsedDate = parsedDates[0].start.date();
             if (isNaN(parsedDate.getTime())) return;
 
-            // Trouver le lien d'inscription dans ce bloc (ou parent direct)
             let registrationLink = '';
+            let relatedFestUrl = '';
+
             $el.find('a').each((__, aEl) => {
               const href = $(aEl).attr('href');
               const aText = $(aEl).text().trim();
               if (!href || !href.startsWith('http')) return;
+              if (href.includes('bandaicardgames-fest.com')) {
+                relatedFestUrl = href;
+              }
               if (
                 /register|registration|ticket|sign.?up/i.test(aText) ||
-                /weeztix|weezevent|organizedplay|humanitix|sangsang|rk9|eventbrite|bandaicardgames-fest/i.test(href)
+                /weeztix|weezevent|organizedplay|humanitix|sangsang|rk9|eventbrite/i.test(href)
               ) {
                 if (!registrationLink) registrationLink = href;
               }
             });
 
             if (!registrationLink) {
-              // Fallback : lien direct vers la page Bandai avec ancre unique
-              registrationLink = `${pageUrl}#${currentRegion.toLowerCase().replace(/\s+/g, '-')}-${parsedDate.toISOString().slice(0, 10)}`;
+              registrationLink =
+                relatedFestUrl ||
+                `${pageUrl}#${currentRegion.toLowerCase().replace(/\s+/g, '-')}-${parsedDate.toISOString().slice(0, 10)}`;
             }
 
             const venueStr = venueMatch ? venueMatch[1].trim() : currentRegion;
-            const organizerCandidate = ownText && ownText.length < 50 && !/Date|Venue|Link/i.test(ownText)
-              ? ownText
-              : 'Bandai / TO Officiel';
+            const organizerCandidate =
+              ownText && ownText.length < 50 && !/Date|Venue|Link/i.test(ownText)
+                ? ownText
+                : 'Bandai / TO Officiel';
 
             const dedupKey = `${pageTitle}|${currentRegion}|${parsedDate.toISOString().slice(0, 10)}|${venueStr.slice(0, 25)}`;
             if (seenKeys.has(dedupKey)) return;
@@ -203,6 +263,8 @@ export async function GET(req: Request) {
               organizer: organizerCandidate,
               registrationLink,
               sourcePage: pageUrl,
+              relatedFestUrl: relatedFestUrl || null,
+              rawPageText: fullBodyText,
               status: 'upcoming',
               ...(regionOpening?.openingDate ? { registrationOpeningDate: regionOpening.openingDate } : {}),
               ...(regionOpening?.rawNote ? { registrationNote: regionOpening.rawNote } : {}),
@@ -219,31 +281,70 @@ export async function GET(req: Request) {
     const eventsRef = collection(db, 'events');
     const added: string[] = [];
     const updated: string[] = [];
+    let geminiCalls = 0;
+    const now = Date.now();
 
     for (const eventData of discoveredEvents) {
-      const q = query(eventsRef, where('registrationLink', '==', eventData.registrationLink));
+      const { rawPageText, relatedFestUrl, ...cleanEvent } = eventData;
+
+      // 2-hop crawl si un site Fest (ex: bandaicardgames-fest.com/26-27/en/london/) est lié
+      let combinedSourceText = rawPageText || '';
+      if (relatedFestUrl && cleanEvent.timestamp > now) {
+        if (!relatedSiteCache.has(relatedFestUrl)) {
+          relatedSiteCache.set(relatedFestUrl, await crawlRelatedPreRegText(relatedFestUrl));
+        }
+        const crawled = relatedSiteCache.get(relatedFestUrl);
+        if (crawled?.text) {
+          combinedSourceText = `${crawled.text}\n\n${combinedSourceText}`;
+          cleanEvent.sourcePage = crawled.preRegUrl || cleanEvent.sourcePage;
+        }
+      }
+
+      const contentHash = crypto.createHash('sha256').update(combinedSourceText.slice(0, 18000)).digest('hex').slice(0, 16);
+
+      const q = query(eventsRef, where('registrationLink', '==', cleanEvent.registrationLink));
       const snap = await getDocs(q);
+      const existing = snap.empty ? null : snap.docs[0].data();
+
+      // Appeler Gemini uniquement pour les événements futurs dont le contenu a changé (ou pas encore de vagues)
+      let waves: RegistrationWave[] | undefined = existing?.registrationWaves;
+      const needsGemini =
+        cleanEvent.timestamp > now &&
+        Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) &&
+        geminiCalls < 8 &&
+        (!existing || existing.contentHash !== contentHash || !Array.isArray(existing.registrationWaves) || existing.registrationWaves.length === 0);
+
+      if (needsGemini) {
+        geminiCalls++;
+        const extracted = await extractRegistrationWavesWithGemini(combinedSourceText, {
+          eventName: cleanEvent.name,
+          region: cleanEvent.region,
+          eventDate: cleanEvent.date,
+          fallbackUrl: cleanEvent.registrationLink,
+        });
+        if (extracted.length > 0) {
+          waves = extracted;
+        }
+      }
+
+      // Déterminer la prochaine vague future pour le champ registrationOpeningDate (tri & bandeau)
+      const nextFutureWave = Array.isArray(waves)
+        ? waves.find((w) => new Date(w.opensAt).getTime() > now)
+        : undefined;
+
+      const finalPayload: Record<string, any> = {
+        ...cleanEvent,
+        contentHash,
+        ...(waves && waves.length > 0 ? { registrationWaves: waves } : {}),
+        ...(nextFutureWave ? { registrationOpeningDate: nextFutureWave.opensAt } : {}),
+      };
 
       if (snap.empty) {
-        await addDoc(eventsRef, eventData);
-        added.push(`${eventData.name} — ${eventData.date}`);
+        await addDoc(eventsRef, finalPayload);
+        added.push(`${cleanEvent.name} (${waves?.length || 0} vagues)`);
       } else {
-        const existing = snap.docs[0].data();
-        const patch: Record<string, any> = {
-          region: eventData.region,
-          date: eventData.date,
-          location: eventData.location,
-          timestamp: eventData.timestamp,
-          scrapedAt: eventData.scrapedAt,
-        };
-        if (eventData.registrationOpeningDate && !existing.registrationOpeningDate) {
-          patch.registrationOpeningDate = eventData.registrationOpeningDate;
-        }
-        if (eventData.registrationNote) {
-          patch.registrationNote = eventData.registrationNote;
-        }
-        await updateDoc(snap.docs[0].ref, patch);
-        updated.push(`${eventData.name} — ${eventData.date}`);
+        await updateDoc(snap.docs[0].ref, finalPayload);
+        updated.push(`${cleanEvent.name} (${waves?.length || 0} vagues)`);
       }
     }
 
@@ -251,6 +352,7 @@ export async function GET(req: Request) {
       success: true,
       pagesScanned: pagesToScan.length,
       discoveredTotal: discoveredEvents.length,
+      geminiCalls,
       newEventsAdded: added.length,
       updatedEvents: updated.length,
       added,
