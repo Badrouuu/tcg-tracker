@@ -1,10 +1,10 @@
-name: Automatisations TCG Tracker (Scrapers & Alertes Discord)
+name: Automatisations TCG Tracker (Scrapers, Playwright & Alertes Discord)
 
 on:
   schedule:
     # 1. Le Découvreur (Bandai One Piece, Pokémon, Riftbound) : tous les jours à 02:00 UTC
     - cron: '0 2 * * *'
-    # 2. Le Veilleur (Billetteries & dates d'ouverture) : 4 fois par jour (06h, 10h, 14h, 18h UTC)
+    # 2. Le Veilleur Playwright (Billetteries JS : Humanitix, Weeztix, OPE, Weezevent) : 4x/jour
     - cron: '0 6,10,14,18 * * *'
     # 3. Alertes & Rappels Discord (J-3, J-1, H-1, Ouverture) : toutes les 30 minutes
     - cron: '*/30 * * * *'
@@ -26,7 +26,7 @@ jobs:
       - name: Lancer le Découvreur (Nouveaux Tournois)
         if: github.event.schedule == '0 2 * * *' || github.event_name == 'workflow_dispatch'
         run: |
-          echo "Scraping Bandai (One Piece Regionals EN + FR)..."
+          echo "Scraping Bandai (One Piece Regionals / Finals / LCQ)..."
           curl -fsS -X GET "${{ secrets.SITE_URL }}/api/scrape/bandai" \
                -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
 
@@ -38,15 +38,32 @@ jobs:
           curl -fsS -X GET "${{ secrets.SITE_URL }}/api/scrape/riftbound" \
                -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
 
-      - name: Lancer le Veilleur (Billetteries & Dates d'ouverture)
+      - name: Checkout code pour Playwright
+        if: github.event.schedule == '0 6,10,14,18 * * *' || github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: github.event.schedule == '0 6,10,14,18 * * *' || github.event_name == 'workflow_dispatch'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Installer Playwright & Chromium
         if: github.event.schedule == '0 6,10,14,18 * * *' || github.event_name == 'workflow_dispatch'
         run: |
-          echo "Vérification des billetteries et dates d'ouverture..."
-          curl -fsS -X GET "${{ secrets.SITE_URL }}/api/scrape/tos" \
-               -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+          npm install --no-save playwright
+          npx playwright install chromium
+
+      - name: Lancer le Veilleur Playwright (Humanitix, Weeztix, OPE, Weezevent)
+        if: github.event.schedule == '0 6,10,14,18 * * *' || github.event_name == 'workflow_dispatch'
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          node scripts/check-tickets-playwright.mjs
 
       - name: Envoyer les Alertes & Rappels Discord (J-3, J-1, H-1, Ouverture)
-        if: github.event.schedule == '*/30 * * * *' || github.event_name == 'workflow_dispatch'
+        if: github.event.schedule == '*/30 * * * *' || github.event.schedule == '0 6,10,14,18 * * *' || github.event_name == 'workflow_dispatch'
         run: |
           echo "Vérification des rappels Discord à envoyer..."
           curl -fsS -X GET "${{ secrets.SITE_URL }}/api/alerts/discord" \
