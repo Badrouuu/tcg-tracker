@@ -72,27 +72,36 @@ async function crawlRelatedPreRegText(relatedUrl: string): Promise<{ text: strin
     const $1 = cheerio.load(html1);
     const origin = new URL(relatedUrl).origin;
 
-    // Chercher un lien de type "pre-registration", "registration", "ticket" dans les news du site
+    // Chercher en priorité un vrai lien de page "pre-registration" / "/news/" (en ignorant les ancres #registration)
     let preRegUrl = '';
+    const candidateLinks: { url: string; priority: number }[] = [];
+
     $1('a').each((_, el) => {
       const href = $1(el).attr('href');
       const txt = $1(el).text().toLowerCase();
-      if (!href) return;
+      if (!href || href.startsWith('#')) return;
       const lowerHref = href.toLowerCase();
-      if (
-        lowerHref.includes('pre-registration') ||
-        lowerHref.includes('registration') ||
-        (lowerHref.includes('/news/') && (txt.includes('registration') || txt.includes('ticket')))
-      ) {
-        if (!preRegUrl) {
-          preRegUrl = href.startsWith('http')
-            ? href
-            : href.startsWith('/')
-            ? `${origin}${href}`
-            : new URL(href, relatedUrl).toString();
-        }
+      // Ignorer les liens qui ne font qu'ajouter une ancre sur la même page
+      const fullUrl = href.startsWith('http')
+        ? href
+        : href.startsWith('/')
+        ? `${origin}${href}`
+        : new URL(href, relatedUrl).toString();
+      if (fullUrl.split('#')[0] === relatedUrl.split('#')[0]) return;
+
+      if (lowerHref.includes('pre-registration') || txt.includes('pre-registration')) {
+        candidateLinks.push({ url: fullUrl, priority: 1 });
+      } else if (lowerHref.includes('/news/') && (lowerHref.includes('regist') || txt.includes('registration') || txt.includes('ticket'))) {
+        candidateLinks.push({ url: fullUrl, priority: 2 });
+      } else if (lowerHref.includes('registration') && (lowerHref.endsWith('.html') || lowerHref.endsWith('.php'))) {
+        candidateLinks.push({ url: fullUrl, priority: 3 });
       }
     });
+
+    candidateLinks.sort((a, b) => a.priority - b.priority);
+    if (candidateLinks.length > 0) {
+      preRegUrl = candidateLinks[0].url;
+    }
 
     if (preRegUrl && preRegUrl !== relatedUrl) {
       const res2 = await fetch(preRegUrl, {
@@ -348,7 +357,7 @@ export async function GET(req: Request) {
       const needsGemini =
         cleanEvent.timestamp > now &&
         Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) &&
-        geminiCalls < 8 &&
+        geminiCalls < 15 &&
         (!existing || existing.contentHash !== contentHash || !Array.isArray(existing.registrationWaves) || existing.registrationWaves.length === 0);
 
       if (needsGemini) {
@@ -390,7 +399,10 @@ export async function GET(req: Request) {
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
       pagesScanned: pagesToScan.length,
       discoveredTotal: discoveredEvents.length,
-      festSitesCrawled: Array.from(relatedSiteCache.keys()),
+      festSitesCrawled: Array.from(relatedSiteCache.entries()).map(([k, v]) => ({
+        festUrl: k,
+        preRegUrl: v?.preRegUrl || null,
+      })),
       geminiCalls,
       newEventsAdded: added.length,
       updatedEvents: updated.length,
