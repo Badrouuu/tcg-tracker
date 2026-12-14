@@ -7,3 +7,8 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Règle GitHub Actions & CI obligatoire avant chaque `git push`
+- Avant tout `git push`, vérifier que les workflows dans `.github/workflows/` (`ci.yml` et `scrapers.yml`) existent, sont valides et **mis à jour** si de nouvelles routes API, scripts, variables d'environnement ou étapes de vérification ont été ajoutés ou supprimés.
+- Toujours exécuter `npx tsc --noEmit` (et `npm run build` si un fichier CSS, config ou dépendance a été modifié) avant de pousser sur `main`.
+
