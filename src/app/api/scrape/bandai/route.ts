@@ -184,6 +184,15 @@ export async function GET(req: Request) {
           const fullBodyText = $('body').text().replace(/\r/g, '');
           const appPeriods = extractApplicationPeriodByRegion(fullBodyText);
 
+          // Collecter tous les liens vers bandaicardgames-fest.com présents sur la page (souvent hors du bloc Date:)
+          const pageFestLinks: string[] = [];
+          $('a[href*="bandaicardgames-fest.com"]').each((_, aEl) => {
+            const h = $(aEl).attr('href');
+            if (h && h.startsWith('http') && !pageFestLinks.includes(h)) {
+              pageFestLinks.push(h);
+            }
+          });
+
           let currentRegion: Region = 'International';
 
           $('h2, h3, h4, h5, dt, p, div, tr, li').each((_, el) => {
@@ -203,8 +212,8 @@ export async function GET(req: Request) {
             const dateMatches = fullText.match(/Date\s*:/gi);
             if (dateMatches && dateMatches.length > 1) return;
 
-            const dateMatch = fullText.match(/Date\s*:\s*([^\n]+?)(?=(?:Venue|Location|Link|Registration|Event|TO|$))/i);
-            const venueMatch = fullText.match(/(?:Venue|Location)\s*:\s*([^\n]+?)(?=(?:Link|Registration|Invited|Players|\*|\[|$))/i);
+            const dateMatch = fullText.match(/Date\s*:\s*([^\n]+?)(?=(?:Venue|Location|Link|Registration|Event|TO|ADMISSION|$))/i);
+            const venueMatch = fullText.match(/(?:Venue|Location)\s*:\s*([^\n]+?)(?=(?:ADMISSION|Link|Registration|Invited|Players|\*|\[|$))/i);
 
             const dateStr = dateMatch ? dateMatch[1].trim() : '';
             if (!dateStr) return;
@@ -232,28 +241,56 @@ export async function GET(req: Request) {
               }
             });
 
+            const venueStr = (venueMatch ? venueMatch[1].trim() : currentRegion)
+              .replace(/Address\s*:/gi, ' — ')
+              .replace(/\s+/g, ' ')
+              .slice(0, 110);
+
+            // Déduire la région si la page ne l'a pas précisée (ex: BCG Fest London)
+            let effectiveRegion: Region = currentRegion;
+            const locAndTitle = `${pageTitle} ${venueStr}`.toLowerCase();
+            if (effectiveRegion === 'International') {
+              if (/london|excel|paris|france|madrid|spain|germany|utrecht|uk|europe/.test(locAndTitle)) {
+                effectiveRegion = 'Europe';
+              } else if (/orlando|orange county|dallas|philadelphia|usa|north america/.test(locAndTitle)) {
+                effectiveRegion = 'North America';
+              } else if (/melbourne|sydney|australia|oceania|flemington|docklands/.test(locAndTitle)) {
+                effectiveRegion = 'Oceania';
+              } else if (/mexico|puebla|brazil|latin america/.test(locAndTitle)) {
+                effectiveRegion = 'Latin America';
+              }
+            }
+
+            // Si aucun lien Fest trouvé dans le bloc, chercher un lien Fest sur la page correspondant à la ville
+            if (!relatedFestUrl && pageFestLinks.length > 0) {
+              if (/london|excel/.test(locAndTitle)) {
+                relatedFestUrl = pageFestLinks.find((u) => u.toLowerCase().includes('/london')) || '';
+              } else if (/orlando|orange county/.test(locAndTitle)) {
+                relatedFestUrl = pageFestLinks.find((u) => u.toLowerCase().includes('/orlando')) || '';
+              }
+            }
+
             if (!registrationLink) {
               registrationLink =
                 relatedFestUrl ||
-                `${pageUrl}#${currentRegion.toLowerCase().replace(/\s+/g, '-')}-${parsedDate.toISOString().slice(0, 10)}`;
+                `${pageUrl}#${effectiveRegion.toLowerCase().replace(/\s+/g, '-')}-${parsedDate.toISOString().slice(0, 10)}`;
             }
 
-            const venueStr = venueMatch ? venueMatch[1].trim() : currentRegion;
             const organizerCandidate =
               ownText && ownText.length < 50 && !/Date|Venue|Link/i.test(ownText)
                 ? ownText
                 : 'Bandai / TO Officiel';
 
-            const dedupKey = `${pageTitle}|${currentRegion}|${parsedDate.toISOString().slice(0, 10)}|${venueStr.slice(0, 25)}`;
+            const dedupKey = `${pageTitle}|${effectiveRegion}|${parsedDate.toISOString().slice(0, 10)}|${venueStr.slice(0, 25)}`;
             if (seenKeys.has(dedupKey)) return;
             seenKeys.add(dedupKey);
 
-            const regionOpening = appPeriods[currentRegion];
+            const regionOpening = appPeriods[effectiveRegion];
 
             discoveredEvents.push({
               game: 'One Piece',
-              region: currentRegion,
-              name: `${pageTitle} (${currentRegion})`,
+              region: effectiveRegion,
+              name: `${pageTitle} (${effectiveRegion})`,
               date: parsedDate.toLocaleDateString('fr-FR', {
                 day: 'numeric',
                 month: 'long',
@@ -350,8 +387,10 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
+      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
       pagesScanned: pagesToScan.length,
       discoveredTotal: discoveredEvents.length,
+      festSitesCrawled: Array.from(relatedSiteCache.keys()),
       geminiCalls,
       newEventsAdded: added.length,
       updatedEvents: updated.length,

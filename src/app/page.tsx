@@ -552,7 +552,14 @@ export default function Home() {
                         <h4 className="text-xs font-bold mb-2 text-primary">{t("official_tickets")}</h4>
                         <div className="space-y-2">
                           {event.tickets.map((ticket, idx) => {
-                            const displayStatus = isOpeningSoon ? t("status_upcoming") : ticket.status;
+                            const isClosedShop =
+                              ticket.status === "Unknown" &&
+                              ticket.type.toLowerCase().includes("hors vente");
+                            const displayStatus = isOpeningSoon
+                              ? t("status_upcoming")
+                              : isClosedShop
+                              ? "Hors vente"
+                              : ticket.status;
                             const isSoldOut = !isOpeningSoon && ticket.status === "Sold Out";
                             const isAvailable = !isOpeningSoon && ticket.status === "Available";
 
@@ -562,10 +569,12 @@ export default function Home() {
                                 className="flex justify-between items-center bg-background/60 p-2 rounded-md border text-xs"
                               >
                                 <span className="font-medium truncate mr-2" title={ticket.type}>
-                                  {ticket.type}
+                                  {isClosedShop ? "Billetterie" : ticket.type}
                                 </span>
                                 <div className="flex items-center gap-2 shrink-0">
-                                  <span className="font-bold text-foreground/80">{ticket.price}</span>
+                                  {ticket.price !== "—" && (
+                                    <span className="font-bold text-foreground/80">{ticket.price}</span>
+                                  )}
                                   <span
                                     className={`px-2 py-0.5 rounded-full text-[10px] uppercase font-bold tracking-wider ${
                                       isSoldOut
